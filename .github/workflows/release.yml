@@ -1,0 +1,58 @@
+# Publishes a GitHub Release when a version tag is pushed:
+#
+#   git tag v0.1.0 && git push origin v0.1.0
+#
+# The tag must match the version in Cargo.toml. The release gets Snappingshot.exe and its
+# SHA-256 checksum, with notes generated from the commits since the previous tag.
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  release:
+    name: Build and publish
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Check the tag matches Cargo.toml
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          if ("v$version" -ne "${{ github.ref_name }}") {
+            Write-Error "Tag ${{ github.ref_name }} does not match Cargo.toml version $version"
+            exit 1
+          }
+
+      - name: Test
+        run: cargo test --release --locked
+
+      - name: Build
+        run: cargo build --release --locked
+
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory dist | Out-Null
+          Copy-Item target/release/snappingshot.exe dist/Snappingshot.exe
+          $hash = (Get-FileHash dist/Snappingshot.exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  Snappingshot.exe" | Out-File -Encoding ascii dist/Snappingshot.exe.sha256
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/Snappingshot.exe
+            dist/Snappingshot.exe.sha256
+          generate_release_notes: true
+          fail_on_unmatched_files: true

@@ -1,0 +1,8 @@
+# snappingshot is a Windows app. Analyze it as one even when rust-analyzer runs inside WSL,
+# so `#[cfg(windows)]` code gets checked and completed.
+# (Requires: rustup target add x86_64-pc-windows-msvc, which is already installed in WSL.)
+[cargo]
+target = "x86_64-pc-windows-msvc"
+
+[check]
+command = "clippy"

@@ -1,0 +1,4 @@
+# The repo lives in WSL and is built on Windows: keep LF everywhere (win.sh must stay LF).
+* text=auto eol=lf
+*.ico binary
+*.png binary

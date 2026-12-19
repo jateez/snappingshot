@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- Simplified glyph for 16–24px: tile, crop corners and the spotlight ring only. -->
+  <rect x="0" y="0" width="256" height="256" rx="56" fill="#32302F"/>
+  <circle cx="128" cy="128" r="50" fill="#3A464C"/>
+  <circle cx="128" cy="128" r="50" fill="none" stroke="#A7C080" stroke-width="26"/>
+  <g fill="none" stroke="#FABD2F" stroke-width="28" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M36 92V52a16 16 0 0 1 16-16h40"/>
+    <path d="M164 36h40a16 16 0 0 1 16 16v40"/>
+    <path d="M220 164v40a16 16 0 0 1-16 16h-40"/>
+    <path d="M92 220H52a16 16 0 0 1-16-16v-40"/>
+  </g>
+</svg>
