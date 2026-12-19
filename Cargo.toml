@@ -1,4 +1,4 @@
-﻿[package]
+[package]
 name = "snappingshot"
 version = "0.1.0"
 edition = "2024"
@@ -17,7 +17,7 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 # The overlay's HWND (owner for dialogs, capture exclusion); same version gpui uses.
 raw-window-handle = "0.6"
 # QR code detection (pure Rust, small).
-rqrr = "0.10"
+rqrr = "0.11"
 # Shape rasterization; already in the tree through resvg/xcap.
 tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }
 xcap = "0.10.1"
