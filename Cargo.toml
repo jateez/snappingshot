@@ -1,4 +1,4 @@
-﻿[package]
+[package]
 name = "snappingshot"
 version = "0.1.0"
 edition = "2024"
@@ -17,17 +17,17 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 # The overlay's HWND (owner for dialogs, capture exclusion); same version gpui uses.
 raw-window-handle = "0.6"
 # QR code detection (pure Rust, small).
-rqrr = "0.10"
+rqrr = "0.11"
 # Shape rasterization; already in the tree through resvg/xcap.
 tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }
 xcap = "0.10.1"
 
 [target.'cfg(windows)'.dependencies]
 # Screen recording (Windows Graphics Capture + Media Foundation); already pulled in by xcap.
-windows-capture = "1.5"
+windows-capture = "2.0"
 # COM/WinRT wrappers: Start Menu shortcut, DirectWrite text, OCR, share, folder picker.
 # gpui already depends on this exact version.
-windows = { version = "0.62", features = [
+windows = { version = "0.101", features = [
     "ApplicationModel_DataTransfer",
     "Foundation",
     "Foundation_Collections",
@@ -50,9 +50,9 @@ windows = { version = "0.62", features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 # Split out of `windows` 0.62 (same versions it uses): WinRT collections, D2D points.
-windows-collections = "0.3"
-windows-numerics = "0.3"
-windows-sys = { version = "0.61", features = [
+windows-collections = "0.101"
+windows-numerics = "0.101"
+windows-sys = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_Graphics_Dwm",
     "Win32_Security",
@@ -72,7 +72,7 @@ embed-resource = "3"
 [dev-dependencies]
 # Only for `examples/gen_icon.rs`; same versions gpui already pulls in, so nothing new compiles.
 image = { version = "0.25", default-features = false, features = ["png", "ico"] }
-resvg = "0.49"
+resvg = "0.51"
 
 [profile.dev]
 # GPUI, image processing and PNG encoding are painfully slow unoptimized; keep our own crate
