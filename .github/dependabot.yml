@@ -16,3 +16,19 @@ updates:
     groups:
       cargo:
         patterns: ["*"]
+    # These must stay on the versions gpui / xcap depend on: a newer one compiles a second
+    # copy beside theirs (slower builds, bigger exe) and gains nothing. Bump them together
+    # with gpui. Patch releases still come through.
+    ignore:
+      - dependency-name: "windows"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "windows-sys"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "windows-collections"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "windows-numerics"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "windows-capture"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "resvg"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
