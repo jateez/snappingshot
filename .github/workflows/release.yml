@@ -2,31 +2,52 @@
 #
 #   git tag v0.1.0 && git push origin v0.1.0
 #
-# The tag must match the version in Cargo.toml. The release gets Snappingshot.exe and its
-# SHA-256 checksum, with notes generated from the commits since the previous tag.
+# The tag must match the version in Cargo.toml. The release carries a Windows build for each
+# CPU architecture, both as a bare exe and as a zip with the licences and README, plus
+# SHA256SUMS.txt; notes are generated from the commits since the previous tag.
 name: Release
 
 on:
   push:
     tags: ["v*.*.*"]
+  # Manual runs build and upload everything as workflow artifacts but publish nothing,
+  # which is a dry run of a release.
+  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
 
 jobs:
-  release:
-    name: Build and publish
+  build:
+    name: Build ${{ matrix.arch }}
     runs-on: windows-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - arch: x64
+            target: x86_64-pc-windows-msvc
+            test: true
+          # Cross-compiled on the x64 runner (its Visual Studio includes the ARM64 tools).
+          # Tests can't run on an x64 host, so this build is not tested.
+          - arch: arm64
+            target: aarch64-pc-windows-msvc
+            test: false
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
 
       - name: Check the tag matches Cargo.toml
+        if: startsWith(github.ref, 'refs/tags/')
         shell: pwsh
         run: |
           $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
@@ -36,23 +57,55 @@ jobs:
           }
 
       - name: Test
-        run: cargo test --release --locked
+        if: matrix.test
+        run: cargo test --release --locked --target ${{ matrix.target }}
 
       - name: Build
-        run: cargo build --release --locked
+        run: cargo build --release --locked --target ${{ matrix.target }}
 
       - name: Package
         shell: pwsh
         run: |
-          New-Item -ItemType Directory dist | Out-Null
-          Copy-Item target/release/snappingshot.exe dist/Snappingshot.exe
-          $hash = (Get-FileHash dist/Snappingshot.exe -Algorithm SHA256).Hash.ToLower()
-          "$hash  Snappingshot.exe" | Out-File -Encoding ascii dist/Snappingshot.exe.sha256
+          $name = "Snappingshot-${{ matrix.arch }}"
+          $exe = "target/${{ matrix.target }}/release/snappingshot.exe"
+          New-Item -ItemType Directory dist, "staging/$name" | Out-Null
+          Copy-Item $exe "dist/$name.exe"
+          Copy-Item $exe "staging/$name/Snappingshot.exe"
+          Copy-Item README.md, LICENSE-MIT, LICENSE-APACHE "staging/$name/"
+          Compress-Archive -Path "staging/$name" -DestinationPath "dist/$name.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    name: Publish release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums
+        working-directory: dist
+        run: |
+          sha256sum Snappingshot-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          # Every architecture must be present before anything is published.
+          for f in Snappingshot-x64.exe Snappingshot-x64.zip Snappingshot-arm64.exe Snappingshot-arm64.zip; do
+            test -s "$f" || { echo "missing $f"; exit 1; }
+          done
 
       - uses: softprops/action-gh-release@v2
         with:
-          files: |
-            dist/Snappingshot.exe
-            dist/Snappingshot.exe.sha256
+          files: dist/*
           generate_release_notes: true
           fail_on_unmatched_files: true

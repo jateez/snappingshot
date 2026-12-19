@@ -55,7 +55,22 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Snappingshot-${{ github.sha }}
+          name: Snappingshot-x64-${{ github.sha }}
           path: target/release/snappingshot.exe
           if-no-files-found: error
           retention-days: 14
+
+  arm64:
+    name: Check ARM64 (Windows)
+    # Releases ship an ARM64 build too; type-check it on every push so a release tag never
+    # discovers an ARM64-only compile error.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: aarch64-pc-windows-msvc
+      - run: cargo check --release --locked --target aarch64-pc-windows-msvc

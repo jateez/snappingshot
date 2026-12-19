@@ -94,8 +94,19 @@ cargo build --release           # target\release\snappingshot.exe
 
 GitHub Actions (`.github/workflows/`):
 
-- **CI** runs on every push to `main` and every pull request: `cargo fmt --check` (Linux), then clippy with warnings as errors, the tests and a release build (Windows). The built exe is attached to the run as an artifact for 14 days.
-- **Release** runs when a version tag is pushed. It checks the tag matches `version` in `Cargo.toml`, tests, builds, and publishes a GitHub Release with `Snappingshot.exe`, its SHA-256 checksum and notes generated from the commits:
+- **CI** runs on every push to `main` and every pull request: `cargo fmt --check` (Linux), then clippy with warnings as errors, the tests and an x64 release build (Windows), plus an ARM64 compile check. The x64 exe is attached to the run as an artifact for 14 days.
+- **Release** runs when a version tag is pushed. It checks the tag matches `version` in `Cargo.toml`, tests, builds for **x64** and **ARM64**, and publishes a GitHub Release with notes generated from the commits:
+
+  | File | What |
+  |---|---|
+  | `Snappingshot-x64.exe` | most Windows PCs (Intel / AMD) |
+  | `Snappingshot-arm64.exe` | Windows on ARM (Snapdragon laptops, Surface Pro X / 11) |
+  | `Snappingshot-<arch>.zip` | the same exe with the README and licences |
+  | `SHA256SUMS.txt` | checksums of all of the above |
+
+  The exe is self-contained: download it, run it, and use the `?` panel (or `Snappingshot.exe install`) to install. Running the Release workflow by hand from the Actions tab builds everything without publishing, as a dry run.
+
+  To release:
 
   ```bash
   # after bumping version in Cargo.toml to 0.2.0 and committing
@@ -171,3 +182,14 @@ Set `SNAPPINGSHOT_TRACE=1` to print a timeline (capture, GPUI start-up, window c
 | `icons.rs` | embedded SVG icons (static asset source) and the tooltip view |
 | `theme.rs` | UI themes, fonts and the settings file |
 | `trace.rs` | opt-in timing trace |
+
+## License
+
+Licensed under either of
+
+- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE) or <http://www.apache.org/licenses/LICENSE-2.0>)
+- MIT license ([LICENSE-MIT](LICENSE-MIT) or <http://opensource.org/licenses/MIT>)
+
+at your option.
+
+Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in the work by you, as defined in the Apache-2.0 license, shall be dual licensed as above, without any additional terms or conditions.
