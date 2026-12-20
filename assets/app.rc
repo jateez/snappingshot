@@ -1,10 +1,13 @@
 // Windows resources: icon and version info (the name shown in Task Manager, Explorer
 // properties and the startup-apps list).
-1 ICON "app.ico"
+//
+// Template: build.rs fills in the @...@ placeholders from Cargo.toml and compiles the
+// result, so the exe's version always matches the crate version.
+1 ICON "@ICON@"
 
 1 VERSIONINFO
-FILEVERSION 0,1,0,0
-PRODUCTVERSION 0,1,0,0
+FILEVERSION @VERSION_COMMAS@
+PRODUCTVERSION @VERSION_COMMAS@
 FILEOS 0x40004
 FILETYPE 0x1
 BEGIN
@@ -14,8 +17,8 @@ BEGIN
     BEGIN
       VALUE "FileDescription", "Snappingshot"
       VALUE "ProductName", "Snappingshot"
-      VALUE "FileVersion", "0.1.0"
-      VALUE "ProductVersion", "0.1.0"
+      VALUE "FileVersion", "@VERSION@"
+      VALUE "ProductVersion", "@VERSION@"
       VALUE "OriginalFilename", "snappingshot.exe"
       VALUE "InternalName", "snappingshot"
     END

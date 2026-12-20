@@ -63,6 +63,17 @@ jobs:
       - name: Build
         run: cargo build --release --locked --target ${{ matrix.target }}
 
+      - name: Check the exe's embedded version matches Cargo.toml
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          $info = (Get-Item "target/${{ matrix.target }}/release/snappingshot.exe").VersionInfo
+          "exe FileVersion=$($info.FileVersion) ProductVersion=$($info.ProductVersion), Cargo.toml=$version"
+          if ($info.FileVersion -ne $version -or $info.ProductVersion -ne $version) {
+            Write-Error "The exe's embedded version does not match Cargo.toml $version"
+            exit 1
+          }
+
       - name: Package
         shell: pwsh
         run: |
