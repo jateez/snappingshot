@@ -1,32 +1,8 @@
-# Checks every push to main/release and every pull request targeting them:
-# formatting, lints, tests, and a release build whose exe is kept as an artifact.
+# Manual CI (workflow_dispatch) so routine branch pushes never consume
+# monthly GitHub Actions quota.
 name: CI
 
 on:
-  push:
-    branches: [main, release, "release/**"]
-    paths:
-      - Cargo.toml
-      - Cargo.lock
-      - rustfmt.toml
-      - build.rs
-      - "src/**"
-      - "assets/**"
-      - "examples/**"
-      - "installer/**"
-      - .github/workflows/ci.yml
-  pull_request:
-    branches: [main, release, "release/**"]
-    paths:
-      - Cargo.toml
-      - Cargo.lock
-      - rustfmt.toml
-      - build.rs
-      - "src/**"
-      - "assets/**"
-      - "examples/**"
-      - "installer/**"
-      - .github/workflows/ci.yml
   workflow_dispatch:
 
 # A newer push to the same branch or PR cancels the older run.

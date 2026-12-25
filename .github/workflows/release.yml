@@ -1,23 +1,14 @@
 # Release & Pre-release CD:
 #
-# - Push to `release` or `release/**`: builds x64 + ARM64 and publishes/updates
-#   a pre-release (`v<version>-rc`) for verification before merging into `main`.
+# - Manual run (`workflow_dispatch`): builds x64 + ARM64 and publishes/updates
+#   a pre-release (`v<version>-rc`).
 # - Push a version tag `v*.*.*` (on clean `main`): verifies Cargo.toml matches
 #   and publishes the final GitHub Release with SHA256SUMS.txt.
 name: Release
 
 on:
   push:
-    branches: [release, "release/**"]
     tags: ["v*.*.*"]
-    paths:
-      - Cargo.toml
-      - Cargo.lock
-      - build.rs
-      - "src/**"
-      - "assets/**"
-      - "installer/**"
-      - .github/workflows/release.yml
   workflow_dispatch:
 
 permissions:
