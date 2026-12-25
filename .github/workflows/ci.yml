@@ -1,11 +1,12 @@
-# Checks every push to main and every pull request: formatting, lints, tests, and a release
-# build whose exe is kept as a downloadable artifact.
+# Checks every push to main/release and every pull request targeting them:
+# formatting, lints, tests, and a release build whose exe is kept as an artifact.
 name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, release, "release/**"]
   pull_request:
+    branches: [main, release, "release/**"]
   workflow_dispatch:
 
 # A newer push to the same branch or PR cancels the older run.

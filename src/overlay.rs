@@ -1480,7 +1480,7 @@ impl Render for Overlay {
             .on_mouse_move(cx.listener(Self::mouse_move))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::mouse_up))
             .child(canvas(|_, _, _| {}, move |_, _, window, _| scene.paint(window)).size_full())
-            .children(self.floating(k))
+            .children(self.floating(k, window.viewport_size()))
             .child(
                 div()
                     .absolute()
@@ -1505,9 +1505,15 @@ impl Render for Overlay {
                 )
             })
             .when(matches!(self.panel, Panel::More | Panel::Qr(_)), |el| {
+                let available_h = if popover_up {
+                    toolbar_top - px(16.)
+                } else {
+                    screen_h - toolbar_top - px(64.)
+                };
+                let max_h = available_h.max(px(160.));
                 let content = match &self.panel {
-                    Panel::Qr(codes) => self.qr_panel(codes.clone(), cx).into_any_element(),
-                    _ => self.more_panel(cx).into_any_element(),
+                    Panel::Qr(codes) => self.qr_panel(codes.clone(), max_h, cx).into_any_element(),
+                    _ => self.more_panel(max_h, cx).into_any_element(),
                 };
                 let holder = div().absolute().left_0().w_full().flex().justify_center();
                 let holder = if popover_up {
@@ -1517,14 +1523,14 @@ impl Render for Overlay {
                 };
                 el.child(holder.child(content))
             })
-            .when(self.panel == Panel::Help, |el| el.child(self.help_panel(cx)))
+            .when(self.panel == Panel::Help, |el| el.child(self.help_panel(screen_h, cx)))
     }
 }
 
 // ---- floating labels (text being typed, measurements, sticker preview, loupe colour) -----
 
 impl Overlay {
-    fn floating(&self, k: f32) -> Vec<gpui::AnyElement> {
+    fn floating(&self, k: f32, viewport: gpui::Size<Pixels>) -> Vec<gpui::AnyElement> {
         let e = &self.editor;
         let t = self.settings.theme();
         let mut out = Vec::new();
@@ -1563,11 +1569,23 @@ impl Overlay {
             let len = dx.hypot(dy);
             let angle = (-dy).atan2(dx).to_degrees();
             let at = lpt(to, k);
+            let badge_w = px(130.);
+            let badge_h = px(24.);
+            let x = if at.x + px(12.) + badge_w > viewport.width - px(8.) {
+                (at.x - badge_w - px(12.)).max(px(8.))
+            } else {
+                (at.x + px(12.)).max(px(8.))
+            };
+            let y = if at.y + px(12.) + badge_h > viewport.height - px(8.) {
+                (at.y - badge_h - px(12.)).max(px(8.))
+            } else {
+                (at.y + px(12.)).max(px(8.))
+            };
             out.push(
                 div()
                     .absolute()
-                    .left(at.x + px(12.))
-                    .top(at.y + px(12.))
+                    .left(x)
+                    .top(y)
                     .child(
                         panel(t, div())
                             .px_2()
@@ -1601,11 +1619,19 @@ impl Overlay {
             let p = e.cursor;
             let (x, y) = ((p.x as u32).min(self.width - 1), (p.y as u32).min(self.height - 1));
             let rgb = analyze::pixel_rgb(self.base(), self.width, x, y);
+            let label_w = px(156.);
+            let label_h = px(24.);
+            let lx = origin.x.min((viewport.width - label_w - px(8.)).max(px(8.))).max(px(8.));
+            let ly = if origin.y + side + px(4.) + label_h > viewport.height - px(8.) {
+                (origin.y - label_h - px(4.)).max(px(8.))
+            } else {
+                origin.y + side + px(4.)
+            };
             out.push(
                 div()
                     .absolute()
-                    .left(origin.x)
-                    .top(origin.y + side + px(4.))
+                    .left(lx)
+                    .top(ly)
                     .child(
                         panel(t, div())
                             .flex()
@@ -1884,7 +1910,7 @@ impl Overlay {
             })
     }
 
-    fn more_panel(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn more_panel(&self, max_h: Pixels, cx: &mut Context<Self>) -> impl IntoElement {
         let t = self.settings.theme();
         let e = &self.editor;
 
@@ -1962,11 +1988,20 @@ impl Overlay {
 
         panel(t, div())
             .id("more")
+            .max_h(max_h)
+            .overflow_y_scroll()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .p_3()
             .flex()
             .flex_col()
-            .child(section(t, "TOOLS"))
+            .child(div().flex().items_center().justify_between().child(section(t, "TOOLS")).child(
+                icon_button(t, "more-close", Icon::Close, false, "Close", Some("esc")).on_click(
+                    cx.listener(|this, _, _, cx| {
+                        this.panel = Panel::None;
+                        cx.notify();
+                    }),
+                ),
+            ))
             .child(
                 grid().children(
                     [
@@ -2073,7 +2108,12 @@ impl Overlay {
             )
     }
 
-    fn qr_panel(&self, codes: Vec<String>, cx: &mut Context<Self>) -> impl IntoElement {
+    fn qr_panel(
+        &self,
+        codes: Vec<String>,
+        max_h: Pixels,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let t = self.settings.theme();
         let rows = codes.into_iter().enumerate().map(|(i, code)| {
             let openable = analyze::is_openable(&code);
@@ -2118,16 +2158,27 @@ impl Overlay {
         });
         panel(t, div())
             .id("qr")
+            .max_h(max_h)
+            .overflow_y_scroll()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .p_3()
             .flex()
             .flex_col()
             .gap_1()
-            .child(section(t, "QR CODE"))
+            .child(
+                div().flex().items_center().justify_between().child(section(t, "QR CODE")).child(
+                    icon_button(t, "qr-close", Icon::Close, false, "Close", Some("esc")).on_click(
+                        cx.listener(|this, _, _, cx| {
+                            this.panel = Panel::None;
+                            cx.notify();
+                        }),
+                    ),
+                ),
+            )
             .children(rows)
     }
 
-    fn help_panel(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn help_panel(&self, screen_h: Pixels, cx: &mut Context<Self>) -> impl IntoElement {
         let t = self.settings.theme();
         let text = hsla(t.text, 1.0);
         // An outlined chip: icon + current value; click cycles.
@@ -2157,19 +2208,42 @@ impl Overlay {
             .flex_wrap()
             .gap_2()
             .w(px(560.))
-            .child(chip("theme", Icon::Theme, t.name.into(), "Theme", Some("t")).on_click(
-                cx.listener(|this, _, _, cx| this.update_settings(|s| s.cycle_theme(), cx)),
-            ))
+            .child(
+                chip(
+                    "theme",
+                    Icon::Theme,
+                    t.name.into(),
+                    "Theme (right-click: previous)",
+                    Some("t"),
+                )
+                .on_click(
+                    cx.listener(|this, _, _, cx| this.update_settings(|s| s.cycle_theme(), cx)),
+                )
+                .on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(|this, _, _, cx| {
+                        cx.stop_propagation();
+                        this.update_settings(|s| s.cycle_theme_back(), cx);
+                    }),
+                ),
+            )
             .child(
                 chip(
                     "font",
                     Icon::Font,
                     self.settings.font_label().to_owned().into(),
-                    "Font",
+                    "Font (right-click: previous)",
                     Some("T"),
                 )
                 .on_click(
                     cx.listener(|this, _, _, cx| this.update_settings(|s| s.cycle_font(), cx)),
+                )
+                .on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(|this, _, _, cx| {
+                        cx.stop_propagation();
+                        this.update_settings(|s| s.cycle_font_back(), cx);
+                    }),
                 ),
             )
             .child(
@@ -2226,10 +2300,14 @@ impl Overlay {
                     ))
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_default_shortcut(cx))),
             );
+        let max_h = (screen_h - px(64.)).max(px(220.));
         div().absolute().inset_0().flex().items_center().justify_center().child(
-            help_rows(t).child(settings).when_some(self.shortcut_error.clone(), |el, err| {
-                el.child(div().pt_1().text_xs().text_color(hsla(t.danger, 1.0)).child(err))
-            }),
+            help_rows(t).max_h(max_h).overflow_y_scroll().child(settings).when_some(
+                self.shortcut_error.clone(),
+                |el, err| {
+                    el.child(div().pt_1().text_xs().text_color(hsla(t.danger, 1.0)).child(err))
+                },
+            ),
         )
     }
 }

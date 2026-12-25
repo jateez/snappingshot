@@ -172,9 +172,21 @@ impl Settings {
         self.theme = (self.theme + 1) % THEMES.len();
     }
 
+    pub fn cycle_theme_back(&mut self) {
+        self.theme = (self.theme + THEMES.len() - 1) % THEMES.len();
+    }
+
     pub fn cycle_font(&mut self) {
         let next = FONTS.iter().position(|f| *f == self.font).map_or(0, |i| (i + 1) % FONTS.len());
         self.font = FONTS[next].to_owned();
+    }
+
+    pub fn cycle_font_back(&mut self) {
+        let prev = FONTS
+            .iter()
+            .position(|f| *f == self.font)
+            .map_or(FONTS.len() - 1, |i| (i + FONTS.len() - 1) % FONTS.len());
+        self.font = FONTS[prev].to_owned();
     }
 
     /// Display name for the current font.
@@ -244,7 +256,11 @@ impl Settings {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
         }
-        std::fs::write(path, self.serialize())?;
+        let tmp = path.with_extension("tmp");
+        std::fs::write(&tmp, self.serialize())?;
+        std::fs::rename(&tmp, &path).inspect_err(|_| {
+            let _ = std::fs::remove_file(&tmp);
+        })?;
         Ok(())
     }
 }
@@ -276,5 +292,16 @@ mod tests {
         let mut s = Settings { font: "Custom".into(), ..Settings::default() };
         s.cycle_font();
         assert_eq!(s.font, FONTS[0]);
+        s.cycle_font_back();
+        assert_eq!(s.font, *FONTS.last().unwrap());
+    }
+
+    #[test]
+    fn theme_cycle_wraps_both_ways() {
+        let mut s = Settings::default();
+        s.cycle_theme_back();
+        assert_eq!(s.theme().id, THEMES.last().unwrap().id);
+        s.cycle_theme();
+        assert_eq!(s.theme().id, THEMES[0].id);
     }
 }
