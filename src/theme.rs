@@ -33,7 +33,46 @@ pub struct Theme {
     pub danger: u32,
 }
 
+impl Theme {
+    /// Crisp zero-blur offset shadow for floating toolbar and panels.
+    pub fn hard_shadow(&self, offset: f32) -> Vec<gpui::BoxShadow> {
+        let is_light = ((self.surface >> 16) & 0xFF) > 0x80;
+        let color = if is_light { self.border } else { 0x000000 };
+        vec![gpui::BoxShadow {
+            color: gpui::Hsla::from(gpui::rgb(color)),
+            offset: gpui::point(gpui::px(offset), gpui::px(offset)),
+            blur_radius: gpui::px(0.),
+            spread_radius: gpui::px(0.),
+            inset: false,
+        }]
+    }
+}
+
 pub const THEMES: &[Theme] = &[
+    Theme {
+        id: "geist-dark",
+        name: "Geist Dark",
+        surface: 0x0A0A0A,
+        raised: 0x1F1F24,
+        border: 0x3F3F46,
+        text: 0xFAFAFA,
+        muted: 0xA1A1AA,
+        accent: 0xFAFAFA,
+        on_accent: 0x0A0A0A,
+        danger: 0xFF5555,
+    },
+    Theme {
+        id: "geist-light",
+        name: "Geist Light",
+        surface: 0xFFFFFF,
+        raised: 0xF4F4F5,
+        border: 0x111111,
+        text: 0x0A0A0A,
+        muted: 0x52525B,
+        accent: 0x0A0A0A,
+        on_accent: 0xFFFFFF,
+        danger: 0xDC2626,
+    },
     Theme {
         id: "gruvbox-dark",
         name: "Gruvbox Dark",

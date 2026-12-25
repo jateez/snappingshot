@@ -1661,7 +1661,7 @@ fn button(t: &Theme, id: impl Into<SharedString>, active: bool) -> gpui::Statefu
         .gap_1()
         .h(px(28.))
         .px_2()
-        .rounded_md()
+        .rounded(px(5.))
         .cursor_pointer()
         .text_color(hsla(t.text, 1.0))
         .when(active, |b| b.bg(hsla(t.accent, 1.0)).text_color(on_accent))
@@ -1750,11 +1750,11 @@ fn separator(t: &Theme) -> impl IntoElement {
 
 /// The floating panel look shared by the toolbar and the panels.
 fn panel(t: &Theme, div: gpui::Div) -> gpui::Div {
-    div.rounded_lg()
-        .bg(hsla(t.surface, 0.96))
+    div.rounded(px(6.))
+        .bg(hsla(t.surface, 0.98))
         .border_1()
         .border_color(hsla(t.border, 1.0))
-        .shadow_lg()
+        .shadow(t.hard_shadow(3.))
         .text_sm()
         .text_color(hsla(t.text, 1.0))
         .cursor(CursorStyle::Arrow)
@@ -1806,8 +1806,8 @@ impl Overlay {
             let active = e.color == color;
             div()
                 .id(gpui::ElementId::Name(format!("color-{color:06X}").into()))
-                .size(px(14.))
-                .rounded_full()
+                .size(px(15.))
+                .rounded(px(4.))
                 .cursor_pointer()
                 .bg(hsla(color, 1.0))
                 .border_2()
@@ -1904,7 +1904,18 @@ impl Overlay {
                     .on_click(cx.listener(|this, _, w, cx| this.close(w, cx))),
             )
             .child(separator(t))
-            .child(div().px_1().text_xs().text_color(muted).child(size_label))
+            .child(
+                div()
+                    .px(px(6.))
+                    .py(px(1.))
+                    .rounded(px(4.))
+                    .border_1()
+                    .border_color(hsla(t.border, 1.0))
+                    .bg(hsla(t.raised, 1.0))
+                    .text_xs()
+                    .text_color(muted)
+                    .child(size_label),
+            )
             .when_some(self.vim.pending_display(), |el, p| {
                 el.child(div().px_1().text_xs().text_color(accent).child(p))
             })
