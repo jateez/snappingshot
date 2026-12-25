@@ -76,16 +76,32 @@ jobs:
             exit 1
           }
 
-      - name: Package
+      - name: Package & build installer
         shell: pwsh
         run: |
           $name = "Snappingshot-${{ matrix.arch }}"
           $exe = "target/${{ matrix.target }}/release/snappingshot.exe"
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
           New-Item -ItemType Directory dist, "staging/$name" | Out-Null
           Copy-Item $exe "dist/$name.exe"
           Copy-Item $exe "staging/$name/Snappingshot.exe"
           Copy-Item README.md, LICENSE-MIT, LICENSE-APACHE "staging/$name/"
           Compress-Archive -Path "staging/$name" -DestinationPath "dist/$name.zip"
+
+          if ("${{ matrix.arch }}" -eq "x64") {
+            $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
+            if (-not $iscc -and (Test-Path 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe')) {
+              $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+            }
+            if (-not $iscc) {
+              choco install innosetup -y --no-progress
+              $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+            }
+            $exeAbs = (Resolve-Path $exe).Path
+            $distAbs = (Resolve-Path dist).Path
+            & $iscc "/DMyAppVersion=$version" "/DMyExePath=$exeAbs" "/DMyOutputDir=$distAbs" "/DMyOutputBaseFilename=$name-setup" installer/snappingshot.iss
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
 
       - uses: actions/upload-artifact@v7
         with:
@@ -115,8 +131,8 @@ jobs:
         run: |
           sha256sum Snappingshot-* > SHA256SUMS.txt
           cat SHA256SUMS.txt
-          # Every architecture must be present before anything is published.
-          for f in Snappingshot-x64.exe Snappingshot-x64.zip Snappingshot-arm64.exe Snappingshot-arm64.zip; do
+          # Every architecture and installer must be present before anything is published.
+          for f in Snappingshot-x64.exe Snappingshot-x64.zip Snappingshot-x64-setup.exe Snappingshot-arm64.exe Snappingshot-arm64.zip; do
             test -s "$f" || { echo "missing $f"; exit 1; }
           done
 
