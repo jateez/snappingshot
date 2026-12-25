@@ -27,7 +27,7 @@ use crate::{
 actions!(record, [StopRecording]);
 
 const KEY_CONTEXT: &str = "Record";
-const BAR_W: f32 = 168.0;
+const BAR_W: f32 = 204.0;
 const BAR_H: f32 = 40.0;
 
 /// Starts recording `rect` (image pixels of the monitor at `origin`) and shows the bar.
@@ -54,18 +54,22 @@ pub fn start(cx: &mut App, origin: (i32, i32), scale: f32, rect: PixelRect) {
         let (x, y) = (b.origin.x.as_f32(), b.origin.y.as_f32());
         (x - ox).abs() < 2.0 && (y - oy).abs() < 2.0
     });
-    let screen_bottom = display
-        .as_ref()
-        .map(|d| (d.bounds().origin.y + d.bounds().size.height).as_f32())
-        .unwrap_or(f32::MAX);
+    let work = display.as_ref().map(|d| d.visible_bounds());
+    let screen_left = work.map(|b| b.origin.x.as_f32()).unwrap_or(ox);
+    let screen_top = work.map(|b| b.origin.y.as_f32()).unwrap_or(oy);
+    let screen_right = work.map(|b| (b.origin.x + b.size.width).as_f32()).unwrap_or(f32::MAX);
+    let screen_bottom = work.map(|b| (b.origin.y + b.size.height).as_f32()).unwrap_or(f32::MAX);
     let y = if area_bottom + 8.0 + BAR_H <= screen_bottom {
         area_bottom + 8.0
-    } else if area_top - 8.0 - BAR_H >= oy {
+    } else if area_top - 8.0 - BAR_H >= screen_top {
         area_top - 8.0 - BAR_H
     } else {
-        area_bottom - BAR_H - 8.0
+        (area_bottom - BAR_H - 8.0)
+            .clamp(screen_top + 8.0, (screen_bottom - BAR_H - 8.0).max(screen_top + 8.0))
     };
-    let bounds = Bounds::new(point(px(center_x - BAR_W / 2.0), px(y)), size(px(BAR_W), px(BAR_H)));
+    let x = (center_x - BAR_W / 2.0)
+        .clamp(screen_left + 8.0, (screen_right - BAR_W - 8.0).max(screen_left + 8.0));
+    let bounds = Bounds::new(point(px(x), px(y)), size(px(BAR_W), px(BAR_H)));
 
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -228,10 +232,11 @@ impl Render for RecordBar {
                     .rounded_full()
                     .bg(hsla(t.danger, if blink { 1.0 } else { 0.35 })),
             )
-            .child(div().flex_1().child(label))
+            .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().child(label))
             .child(
                 div()
                     .id("stop")
+                    .flex_none()
                     .flex()
                     .items_center()
                     .gap_1()
@@ -242,7 +247,7 @@ impl Render for RecordBar {
                     .bg(hsla(t.danger, 1.0))
                     .text_color(hsla(0xFFFFFF, 1.0))
                     .child(icon(Icon::Stop, hsla(0xFFFFFF, 1.0)))
-                    .child("Stop")
+                    .child(if self.error.is_some() { "Close" } else { "Stop" })
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .on_click(cx.listener(|this, _, w, cx| this.stop(w, cx))),
             )

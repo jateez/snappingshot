@@ -53,6 +53,12 @@ fn looks_like_date(s: &str) -> bool {
         || matches!(groups.as_slice(), [d, m, 4] if short(*d) && short(*m))
 }
 
+/// IPv4 addresses (`192.168.100.1`) and 4-part dotted version strings (`10.0.19045.1234`).
+fn looks_like_dotted_id(s: &str) -> bool {
+    let parts: Vec<&str> = s.split('.').collect();
+    parts.len() >= 4 && parts.iter().all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()))
+}
+
 /// Areas covering email addresses and phone numbers, padded slightly.
 pub fn find_sensitive(lines: &[Vec<OcrWord>], pad: f32) -> Vec<Rect> {
     let mut out = Vec::new();
@@ -90,7 +96,8 @@ pub fn find_sensitive(lines: &[Vec<OcrWord>], pad: f32) -> Vec<Rect> {
                 j -= 1;
             }
             let joined: String = line[i..j].iter().map(|w| w.text.as_str()).collect();
-            if (7..=15).contains(&n) && !looks_like_date(&joined) {
+            if (7..=15).contains(&n) && !looks_like_date(&joined) && !looks_like_dotted_id(&joined)
+            {
                 out.push(line[i + 1..j].iter().fold(line[i].rect, |r, w| union(r, w.rect)));
             }
             i = j.max(i + 1);
@@ -191,7 +198,12 @@ mod tests {
 
     #[test]
     fn ignores_years_versions_and_split_at_handles() {
-        let line = vec![word("v1.2.3", 0.0), word("2024-05-01", 20.0), word("@user", 40.0)];
+        let line = vec![
+            word("v1.2.3", 0.0),
+            word("2024-05-01", 20.0),
+            word("192.168.100.1", 40.0),
+            word("@user", 60.0),
+        ];
         assert!(find_sensitive(&[line], 0.0).is_empty());
         let split = vec![word("bob", 0.0), word("@", 20.0), word("mail.org", 40.0)];
         assert_eq!(find_sensitive(&[split], 0.0), vec![Rect::new(0.0, 0.0, 50.0, 10.0)]);

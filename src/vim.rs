@@ -154,10 +154,35 @@ impl Vim {
         let cmd = |c| Feed::Command(c, count);
         let mv = |motion, fast| Feed::Command(Move { motion, fast }, count);
 
-        if key.alt {
+        // Windows sets Ctrl+Alt for AltGr; treat that as plain character input when `ch` is set.
+        let altgr = key.ctrl && key.alt && key.ch.is_some();
+        let ctrl = key.ctrl && !altgr;
+        let alt = key.alt && !altgr;
+
+        if alt {
             return Feed::Unhandled;
         }
-        if key.ctrl {
+
+        // Operator-pending (`g` / `d`): any non-matching key (including arrows, Space, Tab, Ctrl)
+        // must abort the pending operator rather than bypassing it.
+        if let Some(op) = self.pending.take() {
+            if ctrl {
+                return Feed::Unhandled;
+            }
+            let Some(c) = key.ch.and_then(single_char) else {
+                return Feed::Unhandled;
+            };
+            return match (op, c) {
+                ('g', 'g') => mv(Top, false),
+                ('d', 'd') => cmd(DeleteLast),
+                _ => Feed::Unhandled,
+            };
+        }
+
+        if ctrl {
+            if key.shift {
+                return Feed::Unhandled;
+            }
             return match key.key {
                 "d" => mv(HalfDown, false),
                 "u" => mv(HalfUp, false),
@@ -179,15 +204,6 @@ impl Vim {
         let Some(c) = key.ch.and_then(single_char) else {
             return Feed::Unhandled;
         };
-
-        // Operator-pending: the second key of `gg` / `dd`.
-        if let Some(op) = self.pending.take() {
-            return match (op, c) {
-                ('g', 'g') => mv(Top, false),
-                ('d', 'd') => cmd(DeleteLast),
-                _ => Feed::Unhandled,
-            };
-        }
 
         if let Some(d) = c.to_digit(10)
             && (d != 0 || self.count.is_some())
@@ -331,5 +347,35 @@ mod tests {
         let mut vim = Vim::default();
         feed_all(&mut vim, &["9", "9", "9", "9", "9"]);
         assert_eq!(vim.pending_display().as_deref(), Some("9999"));
+    }
+
+    #[test]
+    fn pending_operator_aborts_on_arrows_space_and_ctrl() {
+        let mut vim = Vim::default();
+        assert_eq!(vim.feed(ch("d")), Feed::Pending);
+        assert_eq!(
+            vim.feed(Key { key: "right", ch: None, ctrl: false, alt: false, shift: false }),
+            Feed::Unhandled
+        );
+        assert_eq!(vim.pending_display(), None);
+
+        assert_eq!(vim.feed(ch("g")), Feed::Pending);
+        assert_eq!(
+            vim.feed(Key { key: "space", ch: Some(" "), ctrl: false, alt: false, shift: false }),
+            Feed::Unhandled
+        );
+    }
+
+    #[test]
+    fn altgr_brackets_and_ctrl_shift_guard() {
+        let mut vim = Vim::default();
+        assert_eq!(
+            vim.feed(Key { key: "8", ch: Some("["), ctrl: true, alt: true, shift: false }),
+            Feed::Command(Command::Stroke(-1), 1)
+        );
+        assert_eq!(
+            vim.feed(Key { key: "r", ch: None, ctrl: true, alt: false, shift: true }),
+            Feed::Unhandled
+        );
     }
 }

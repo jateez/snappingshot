@@ -1,45 +1,36 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
-  <!--
-    snappingshot app icon.
-    Palette: Gruvbox (bg #32302F, yellow #FABD2F) × Everforest (bg #2D353B, green #A7C080,
-    fg #D3C6AA), with a muted aqua glow (#83A598) standing in for a cool accent.
-    Motifs: crop corners (snip) · spotlight ring (highlight + dim) · redaction bar (censor).
-  -->
+  <!-- Snappingshot: Vercel-clean obsidian squircle with crisp white viewfinder crop corners and a signal-amber spotlight lens. -->
   <defs>
-    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#3C3836"/>
-      <stop offset="0.55" stop-color="#32302F"/>
-      <stop offset="1" stop-color="#2D353B"/>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#16161A"/>
+      <stop offset="1" stop-color="#09090B"/>
     </linearGradient>
-    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
-      <stop offset="0" stop-color="#83A598" stop-opacity="0.55"/>
-      <stop offset="0.7" stop-color="#83A598" stop-opacity="0.18"/>
-      <stop offset="1" stop-color="#83A598" stop-opacity="0"/>
-    </radialGradient>
-    <pattern id="grain" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-      <rect width="6" height="12" fill="#FFFFFF" fill-opacity="0.025"/>
-    </pattern>
+    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3F3F46"/>
+      <stop offset="1" stop-color="#1F1F24"/>
+    </linearGradient>
+    <linearGradient id="amber" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FBBF24"/>
+      <stop offset="1" stop-color="#F59E0B"/>
+    </linearGradient>
   </defs>
 
-  <!-- tile -->
-  <rect x="12" y="12" width="232" height="232" rx="56" fill="url(#tile)"/>
-  <rect x="12" y="12" width="232" height="232" rx="56" fill="url(#grain)"/>
-  <rect x="13.5" y="13.5" width="229" height="229" rx="54.5" fill="none" stroke="#504945" stroke-width="3"/>
+  <!-- Architectural dark tile -->
+  <rect x="10" y="10" width="236" height="236" rx="56" fill="url(#bg)"/>
+  <rect x="12" y="12" width="232" height="232" rx="54" fill="none" stroke="url(#rim)" stroke-width="4"/>
 
-  <!-- spotlight: lit circle on a dimmed field -->
-  <circle cx="128" cy="116" r="66" fill="url(#glow)"/>
-  <circle cx="128" cy="116" r="40" fill="#3A464C"/>
-  <circle cx="128" cy="116" r="40" fill="none" stroke="#A7C080" stroke-width="11"/>
+  <!-- Subtle inner viewfinder frame -->
+  <rect x="52" y="52" width="152" height="152" rx="18" fill="#131318" stroke="#27272E" stroke-width="3"/>
 
-  <!-- redaction bar -->
-  <rect x="80" y="174" width="96" height="18" rx="9" fill="#D3C6AA"/>
-  <rect x="80" y="174" width="34" height="18" rx="9" fill="#E67E80"/>
+  <!-- Spotlight ring + amber focus dot -->
+  <circle cx="128" cy="128" r="40" fill="#1A1A20" stroke="url(#amber)" stroke-width="14"/>
+  <circle cx="128" cy="128" r="10" fill="#FAFAFA"/>
 
-  <!-- crop corners -->
-  <g fill="none" stroke="#FABD2F" stroke-width="13" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M52 92V64a12 12 0 0 1 12-12h28"/>
-    <path d="M164 52h28a12 12 0 0 1 12 12v28"/>
-    <path d="M204 164v28a12 12 0 0 1-12 12h-28"/>
-    <path d="M92 204H64a12 12 0 0 1-12-12v-28"/>
+  <!-- Razor-sharp white crop corners -->
+  <g fill="none" stroke="#FAFAFA" stroke-width="15" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M48 94 V64 a16 16 0 0 1 16 -16 h30"/>
+    <path d="M162 48 h30 a16 16 0 0 1 16 16 v30"/>
+    <path d="M208 162 v30 a16 16 0 0 1 -16 16 h-30"/>
+    <path d="M94 208 h-30 a16 16 0 0 1 -16 -16 v-30"/>
   </g>
 </svg>

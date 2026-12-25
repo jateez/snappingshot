@@ -221,11 +221,32 @@ impl Shape {
                     pts => pts.windows(2).any(|w| dist_to_segment(p, w[0], w[1]) <= reach),
                 }
             }
-            Mark::Rect { rect, fill } | Mark::Ellipse { rect, fill } if *fill == 0.0 => {
+            Mark::Rect { rect, fill } if *fill == 0.0 => {
                 // Outline only: hit near the edge, not in the middle.
                 let outer = rect.inflate(reach);
                 let inner = rect.inflate(-reach);
-                outer.contains(p) && !(inner.is_empty() || inner.contains(p))
+                outer.contains(p) && (inner.is_empty() || !inner.contains(p))
+            }
+            Mark::Ellipse { rect, fill } if *fill == 0.0 => {
+                // Outline only: test against the true ellipse ring, not its bounding box.
+                let cx = (rect.x0 + rect.x1) * 0.5;
+                let cy = (rect.y0 + rect.y1) * 0.5;
+                let rx = rect.width() * 0.5;
+                let ry = rect.height() * 0.5;
+                let (dx, dy) = (p.x - cx, p.y - cy);
+                let out_rx = (rx + reach).max(1.0);
+                let out_ry = (ry + reach).max(1.0);
+                let in_outer = (dx / out_rx).powi(2) + (dy / out_ry).powi(2) <= 1.0;
+                if !in_outer {
+                    return false;
+                }
+                let in_rx = rx - reach;
+                let in_ry = ry - reach;
+                if in_rx <= 0.0 || in_ry <= 0.0 {
+                    true
+                } else {
+                    (dx / in_rx).powi(2) + (dy / in_ry).powi(2) >= 1.0
+                }
             }
             _ => extent.inflate(tolerance).contains(p),
         }
@@ -416,11 +437,16 @@ impl Editor {
 
     /// Switches mode. Full screen selects everything at once; the others go back to choosing.
     pub fn set_mode(&mut self, mode: SnipMode) {
+        self.commit_text();
         self.mode = mode;
         match mode {
             SnipMode::Screen => self.select_all(),
             SnipMode::Region | SnipMode::Freeform | SnipMode::Window => {
                 self.draft = None;
+                self.lasso = None;
+                if self.selection == Some(self.bounds) {
+                    self.selection = None;
+                }
                 self.tool = Tool::Select;
             }
         }
@@ -536,8 +562,34 @@ impl Editor {
     /// Makes a shape with a fresh id, for callers that build marks themselves (auto-redact).
     pub fn make_shape(&mut self, mark: Mark, auto: bool) -> Shape {
         let mut s = self.new_shape(mark);
+        if auto {
+            s.rgb = 0x00_00_00;
+        }
         s.auto = auto;
         s
+    }
+
+    /// Removes the last `count` committed shapes as one undoable step.
+    pub fn delete_last(&mut self, count: usize) -> bool {
+        let n = count.max(1).min(self.shapes.len());
+        if n == 0 {
+            return false;
+        }
+        let ids: Vec<u64> = self.shapes[self.shapes.len() - n..].iter().map(|s| s.id).collect();
+        self.remove(&ids)
+    }
+
+    pub fn can_undo(&self) -> bool {
+        self.text.is_some() || !self.undo.is_empty()
+    }
+
+    pub fn can_redo(&self) -> bool {
+        !self.redo.is_empty()
+    }
+
+    /// Discards the active text draft without committing it.
+    pub fn discard_text(&mut self) -> bool {
+        self.text.take().is_some()
     }
 
     fn take(&mut self, idx: &[usize]) -> Vec<(usize, Shape)> {
@@ -756,7 +808,7 @@ impl Editor {
 
     pub fn handle_at(&self, p: Pt) -> Option<Handle> {
         let sel = self.selection?;
-        if self.draft.is_some() || sel == self.bounds {
+        if self.draft.is_some() || sel == self.bounds || self.window_preview().is_some() {
             return None;
         }
         let reach = HANDLE_REACH * self.scale;
@@ -817,9 +869,17 @@ impl Editor {
     pub fn end_handle_drag(&mut self) {
         self.resizing = None;
         if let Some(s) = self.selection {
-            let r = Rect::from_corners(Pt::new(s.x0, s.y0), Pt::new(s.x1, s.y1));
+            let mut r = Rect::from_corners(Pt::new(s.x0, s.y0), Pt::new(s.x1, s.y1));
             let min = MIN_SIZE * self.scale;
-            self.selection = (r.width() >= min && r.height() >= min).then_some(r);
+            if r.width() < min {
+                r.x1 = (r.x0 + min).min(self.bounds.x1);
+                r.x0 = (r.x1 - min).max(self.bounds.x0);
+            }
+            if r.height() < min {
+                r.y1 = (r.y0 + min).min(self.bounds.y1);
+                r.y0 = (r.y1 - min).max(self.bounds.y0);
+            }
+            self.selection = Some(r);
         }
     }
 
@@ -868,12 +928,23 @@ impl Editor {
         if !self.focus {
             return Vec::new();
         }
-        let draft = self.draft.as_ref().and_then(|d| match d.tool {
+        let canvas = self.canvas();
+        let draft = self.draft.as_ref().filter(|d| !self.is_click(d)).and_then(|d| match d.tool {
             Tool::Rect => Some(Hole::Rect(d.rect())),
             Tool::Ellipse => Some(Hole::Ellipse(d.rect())),
             _ => None,
         });
-        self.shapes.iter().filter_map(Shape::hole).chain(draft).collect()
+        self.shapes
+            .iter()
+            .filter_map(Shape::hole)
+            .chain(draft)
+            .filter(|h| {
+                let r = match h {
+                    Hole::Rect(r) | Hole::Ellipse(r) => *r,
+                };
+                !r.intersect(&canvas).is_empty()
+            })
+            .collect()
     }
 
     pub fn composition(&self) -> Composition {

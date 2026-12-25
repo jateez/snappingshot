@@ -62,6 +62,7 @@ icons! {
     Minus => "minus", r#"<path d="M5 12h14"/>"#;
     Plus => "plus", r#"<path d="M5 12h14M12 5v14"/>"#;
     Undo => "undo", r#"<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>"#;
+    Redo => "redo", r#"<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>"#;
     Copy => "copy", r#"<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M4 16V6a2 2 0 0 1 2-2h10"/>"#;
     Save => "save", r#"<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>"#;
     More => "more", r##"<circle cx="5" cy="12" r="1.5" fill="#000"/><circle cx="12" cy="12" r="1.5" fill="#000"/><circle cx="19" cy="12" r="1.5" fill="#000"/>"##;

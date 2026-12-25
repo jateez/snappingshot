@@ -58,6 +58,8 @@ actions!(
 );
 
 const KEY_CONTEXT: &str = "Overlay";
+const KEY_CONTEXT_TEXT: &str = "OverlayText";
+const KEY_CONTEXT_PANEL: &str = "OverlayPanel";
 
 /// Black overlay outside the selection (UI only, never exported).
 const UI_DIM_ALPHA: f32 = 0.6;
@@ -68,24 +70,34 @@ const LOUPE_SPAN: u32 = 15;
 const LOUPE_ZOOM: u32 = 8;
 
 fn bind_keys(cx: &mut App) {
-    let ctx = Some(KEY_CONTEXT);
+    let normal = Some(KEY_CONTEXT);
+    let text = Some(KEY_CONTEXT_TEXT);
+    let panel = Some(KEY_CONTEXT_PANEL);
     cx.bind_keys([
-        KeyBinding::new("escape", Cancel, ctx),
-        KeyBinding::new("enter", Confirm, ctx),
-        KeyBinding::new("shift-enter", NewLine, ctx),
-        KeyBinding::new("ctrl-c", Copy, ctx),
-        KeyBinding::new("ctrl-s", Save, ctx),
-        KeyBinding::new("ctrl-z", Undo, ctx),
-        KeyBinding::new("ctrl-shift-z", Redo, ctx),
-        KeyBinding::new("ctrl-y", Redo, ctx),
-        KeyBinding::new("ctrl-a", SelectAll, ctx),
-        KeyBinding::new("backspace", DeleteLast, ctx),
-        KeyBinding::new("delete", DeleteLast, ctx),
-        KeyBinding::new("f1", ToggleHelp, ctx),
-        KeyBinding::new("ctrl-p", Pin, ctx),
-        KeyBinding::new("ctrl-e", EditInPaint, ctx),
-        KeyBinding::new("ctrl-shift-s", Share, ctx),
-        KeyBinding::new("ctrl-shift-d", ToggleAutoRedact, ctx),
+        // Normal canvas editing shortcuts.
+        KeyBinding::new("escape", Cancel, normal),
+        KeyBinding::new("enter", Confirm, normal),
+        KeyBinding::new("ctrl-c", Copy, normal),
+        KeyBinding::new("ctrl-s", Save, normal),
+        KeyBinding::new("ctrl-z", Undo, normal),
+        KeyBinding::new("ctrl-shift-z", Redo, normal),
+        KeyBinding::new("ctrl-y", Redo, normal),
+        KeyBinding::new("ctrl-a", SelectAll, normal),
+        KeyBinding::new("backspace", DeleteLast, normal),
+        KeyBinding::new("delete", DeleteLast, normal),
+        KeyBinding::new("f1", ToggleHelp, normal),
+        KeyBinding::new("ctrl-p", Pin, normal),
+        KeyBinding::new("ctrl-e", EditInPaint, normal),
+        KeyBinding::new("ctrl-shift-s", Share, normal),
+        KeyBinding::new("ctrl-shift-d", ToggleAutoRedact, normal),
+        // Text-typing mode: keep editing safe from accidental export/select-all/undo.
+        KeyBinding::new("escape", Cancel, text),
+        KeyBinding::new("enter", Confirm, text),
+        KeyBinding::new("shift-enter", NewLine, text),
+        KeyBinding::new("backspace", DeleteLast, text),
+        // Modal panel open (Help / More / QR): trap keys so nothing mutates behind the panel.
+        KeyBinding::new("escape", Cancel, panel),
+        KeyBinding::new("f1", ToggleHelp, panel),
     ]);
 }
 
@@ -115,9 +127,10 @@ pub fn open(cx: &mut App, capture: Capture, mode: Option<SnipMode>) {
         return;
     };
 
+    let display_id = display.id();
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(display.bounds())),
-        display_id: Some(display.id()),
+        display_id: Some(display_id),
         titlebar: None,
         kind: WindowKind::PopUp,
         focus: true,
@@ -131,7 +144,7 @@ pub fn open(cx: &mut App, capture: Capture, mode: Option<SnipMode>) {
     crate::trace::mark("opening window");
     let opened = cx.open_window(options, move |window, cx| {
         crate::trace::mark("window created");
-        let view = cx.new(|cx| Overlay::new(capture, mode, cx));
+        let view = cx.new(|cx| Overlay::new(capture, mode, Some(display_id), cx));
         let focus = view.read(cx).focus.clone();
         window.focus(&focus, cx);
         if let Some(h) = hwnd(window) {
@@ -241,6 +254,7 @@ pub struct Overlay {
     /// Monitor origin (physical px) and DPI scale of the capture.
     origin: (i32, i32),
     scale: f32,
+    display_id: Option<gpui::DisplayId>,
     editor: Editor,
     vim: vim::Vim,
     panel: Panel,
@@ -264,6 +278,8 @@ pub struct Overlay {
     toast_gen: u64,
     /// OCR/QR work in flight.
     busy: bool,
+    /// Bumped whenever the selection changes so stale async auto-redactions are ignored.
+    selection_gen: u64,
     /// The area auto-redact last ran for.
     auto_redacted_for: Option<Rect>,
     /// The selection the toolbar is placed against; updated only when the selection settles.
@@ -273,7 +289,12 @@ pub struct Overlay {
 }
 
 impl Overlay {
-    fn new(capture: Capture, mode: Option<SnipMode>, cx: &mut Context<Self>) -> Self {
+    fn new(
+        capture: Capture,
+        mode: Option<SnipMode>,
+        display_id: Option<gpui::DisplayId>,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let (width, height) = capture.bgra.dimensions();
         // Moves the pixels; the only full-size copy lives in the RenderImage (and on the GPU).
         let image = Arc::new(RenderImage::new([image::Frame::new(capture.bgra)]));
@@ -293,6 +314,7 @@ impl Overlay {
             height,
             origin: capture.origin,
             scale: capture.scale,
+            display_id,
             editor,
             vim: vim::Vim::default(),
             panel: Panel::None,
@@ -309,6 +331,7 @@ impl Overlay {
             toast: None,
             toast_gen: 0,
             busy: false,
+            selection_gen: 0,
             auto_redacted_for: None,
             toolbar_anchor: None,
             renders: 0,
@@ -330,7 +353,9 @@ impl Overlay {
     /// Switches capture mode and remembers it for next time.
     fn set_mode(&mut self, mode: SnipMode, cx: &mut Context<Self>) {
         self.editor.set_mode(mode);
+        self.selection_gen += 1;
         self.update_settings(|s| s.mode = mode, cx);
+        self.toast(format!("Mode: {}", mode.label()), cx);
     }
 
     fn toggle_default_shortcut(&mut self, cx: &mut Context<Self>) {
@@ -457,7 +482,7 @@ impl Overlay {
         self.vim.reset();
         self.editor.keyboard_active = false;
         let p = self.to_image(ev.position, window);
-        if !matches!(self.panel, Panel::None | Panel::Help) {
+        if self.panel != Panel::None {
             self.panel = Panel::None;
             cx.notify();
             return;
@@ -495,6 +520,7 @@ impl Overlay {
         if ev.dragging() {
             if let Some(h) = self.editor.resizing {
                 self.editor.drag_handle(h, p);
+                self.selection_gen += 1;
                 cx.notify();
                 return;
             }
@@ -510,6 +536,13 @@ impl Overlay {
                 cx.notify();
                 return;
             }
+        } else if self.editor.resizing.is_some() || self.erasing {
+            // Mouse was released outside the window (e.g. another monitor): finish cleanly.
+            if self.editor.resizing.is_some() {
+                self.editor.end_handle_drag();
+            }
+            self.erasing = false;
+            cx.notify();
         }
         let hovered = self.editor.window_preview();
         self.editor.cursor = self.editor.bounds.clamp_point(p);
@@ -566,13 +599,12 @@ impl Overlay {
     // ---- actions ---------------------------------------------------------------------------
 
     fn cancel(&mut self, _: &Cancel, window: &mut Window, cx: &mut Context<Self>) {
-        if self.editor.text.is_some() {
-            self.editor.commit_text();
+        if self.panel != Panel::None {
+            self.panel = Panel::None;
+        } else if self.editor.discard_text() {
         } else if self.vim.pending_display().is_some() {
             self.vim.reset();
         } else if self.editor.cancel_draft() {
-        } else if self.panel != Panel::None {
-            self.panel = Panel::None;
         } else {
             self.close(window, cx);
             return;
@@ -581,6 +613,9 @@ impl Overlay {
     }
 
     fn confirm(&mut self, _: &Confirm, window: &mut Window, cx: &mut Context<Self>) {
+        if self.panel != Panel::None {
+            return;
+        }
         if self.editor.text.is_some() {
             self.editor.commit_text();
             cx.notify();
@@ -593,6 +628,9 @@ impl Overlay {
     }
 
     fn delete_last(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.panel != Panel::None {
+            return;
+        }
         if self.editor.text.is_some() {
             self.editor.backspace_text();
             cx.notify();
@@ -619,9 +657,24 @@ impl Overlay {
             Command::SwapAnchor => e.swap_anchor(),
             Command::Tool(t) => e.set_tool(t),
             Command::CycleColor => e.cycle_color(),
-            Command::ToggleFocus => e.focus = !e.focus,
+            Command::ToggleFocus => {
+                e.focus = !e.focus;
+                let msg = if e.focus {
+                    if e.shapes.iter().any(|s| s.hole().is_some()) {
+                        "Spotlight on"
+                    } else {
+                        "Spotlight on · draw a box or circle to highlight"
+                    }
+                } else {
+                    "Spotlight off"
+                };
+                return self.toast(msg, cx);
+            }
             Command::Stroke(d) => e.adjust_stroke(d as f32 * count as f32),
-            Command::DeleteLast | Command::Undo => {
+            Command::DeleteLast => {
+                e.delete_last(count as usize);
+            }
+            Command::Undo => {
                 for _ in 0..count {
                     e.undo();
                 }
@@ -643,9 +696,11 @@ impl Overlay {
             }
             Command::ToggleLoupe => self.loupe_on = !self.loupe_on,
             Command::More => {
+                e.commit_text();
                 self.panel = if self.panel == Panel::More { Panel::None } else { Panel::More };
             }
             Command::Help => {
+                e.commit_text();
                 self.panel = if self.panel == Panel::Help { Panel::None } else { Panel::Help };
             }
             Command::CopyText => return self.ocr(OcrUse::CopyText, cx),
@@ -668,10 +723,48 @@ impl Overlay {
 
     fn key_down(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let ks = &ev.keystroke;
-        // Typing into a text box takes every printable key.
-        if self.editor.text.is_some() && !ks.modifiers.control && !ks.modifiers.alt {
-            // Control characters (backspace, enter, escape…) are handled as actions.
-            if let Some(ch) = ks.key_char.as_deref()
+        // Modal panels trap keyboard input so accidental keys never mutate or quit behind them.
+        if self.panel != Panel::None {
+            self.vim.reset();
+            if !ks.modifiers.control && !ks.modifiers.alt {
+                match ks.key_char.as_deref() {
+                    Some("q") => {
+                        self.panel = Panel::None;
+                        cx.stop_propagation();
+                        cx.notify();
+                    }
+                    Some("?") => {
+                        self.panel =
+                            if self.panel == Panel::Help { Panel::None } else { Panel::Help };
+                        cx.stop_propagation();
+                        cx.notify();
+                    }
+                    Some("M") => {
+                        self.panel =
+                            if self.panel == Panel::More { Panel::None } else { Panel::More };
+                        cx.stop_propagation();
+                        cx.notify();
+                    }
+                    Some("t") if self.panel == Panel::Help => {
+                        cx.stop_propagation();
+                        self.update_settings(|s| s.cycle_theme(), cx);
+                    }
+                    Some("T") if self.panel == Panel::Help => {
+                        cx.stop_propagation();
+                        self.update_settings(|s| s.cycle_font(), cx);
+                    }
+                    _ => {}
+                }
+            }
+            return;
+        }
+        // Typing into a text box takes every printable key (including AltGr on Windows)
+        // and blocks Vim / navigation keys from leaking through.
+        if self.editor.text.is_some() {
+            let altgr = ks.modifiers.control && ks.modifiers.alt;
+            let plain = !ks.modifiers.control && !ks.modifiers.alt;
+            if (plain || altgr)
+                && let Some(ch) = ks.key_char.as_deref()
                 && ks.key != "tab"
                 && !ch.chars().any(char::is_control)
             {
@@ -705,14 +798,18 @@ impl Overlay {
 
     /// Runs OCR on the selection in the background.
     fn ocr(&mut self, purpose: OcrUse, cx: &mut Context<Self>) {
+        let quiet = matches!(purpose, OcrUse::Redact { auto: true });
         if self.busy {
+            if !quiet {
+                self.toast("Still analyzing…", cx);
+            }
             return;
         }
         let rect = self.canvas_px();
         let image = self.image.clone();
         let width = self.width;
+        let sel_gen = self.selection_gen;
         self.busy = true;
-        let quiet = matches!(purpose, OcrUse::Redact { auto: true });
         if !quiet {
             self.toast("Reading text…", cx);
         }
@@ -730,6 +827,10 @@ impl Overlay {
             let result = job.await;
             let _ = this.update(cx, |this, cx| {
                 this.busy = false;
+                if matches!(purpose, OcrUse::Redact { auto: true }) && this.selection_gen != sel_gen
+                {
+                    return;
+                }
                 match (result, purpose) {
                     (Err(_), OcrUse::Redact { auto: true }) => {}
                     (Err(e), _) => this.toast(format!("{e:#}"), cx),
@@ -797,8 +898,10 @@ impl Overlay {
         if self.settings.auto_redact {
             self.auto_redacted_for = None;
             self.maybe_auto_redact(cx);
-        } else {
+        } else if self.editor.auto_redactions().is_empty() {
             self.toast("Auto-redact off · press D to redact", cx);
+        } else {
+            self.toast("Auto-redact off · press D to remove existing bars", cx);
         }
     }
 
@@ -815,6 +918,7 @@ impl Overlay {
 
     fn read_qr(&mut self, cx: &mut Context<Self>) {
         if self.busy {
+            self.toast("Still analyzing…", cx);
             return;
         }
         let rect = self.canvas_px();
@@ -876,8 +980,12 @@ impl Overlay {
         if self.finishing {
             return;
         }
-        self.finishing = true;
         let rect = self.canvas_px();
+        if (rect.width & !1) < 16 || (rect.height & !1) < 16 {
+            return self.toast("Selection too small to record (min 16 × 16)", cx);
+        }
+        self.finishing = true;
+        self.editor.commit_text();
         cx.set_global(Exporting);
         self.release_gpu_images(window);
         window.remove_window();
@@ -930,6 +1038,7 @@ impl Overlay {
         let image = self.image.clone();
         let (w, h) = (self.width, self.height);
         let scale = self.scale;
+        let display_id = self.display_id;
         let save_to = (self.settings.auto_save
             || matches!(delivery, Delivery::File | Delivery::Paint | Delivery::Share))
         .then(|| self.settings.save_dir());
@@ -942,7 +1051,24 @@ impl Overlay {
             let bgra = image.as_bytes(0).context("captured image has no pixels")?;
             let out = export::compose(bgra, w, h, &comp, &sprites);
             drop((image, sprites));
-            export::copy_to_clipboard(&out)?;
+            // Retry briefly on transient Windows clipboard lock errors, and never let a
+            // clipboard hiccup abort saving, pinning, Paint, or Share.
+            let mut copied = Err(anyhow::anyhow!("clipboard not attempted"));
+            for attempt in 0..4 {
+                copied = export::copy_to_clipboard(&out);
+                if copied.is_ok() {
+                    break;
+                }
+                if attempt < 3 {
+                    std::thread::sleep(Duration::from_millis(35));
+                }
+            }
+            if let Err(e) = copied {
+                eprintln!("Snappingshot: clipboard copy failed: {e:#}");
+                if delivery == Delivery::Clipboard && save_to.is_none() {
+                    return Err(e);
+                }
+            }
             let path = match save_to {
                 Some(dir) => {
                     let path = export::save_path_in(&dir);
@@ -965,7 +1091,7 @@ impl Overlay {
                     }
                 };
                 let outcome = match (delivery, path) {
-                    (Delivery::Pin, _) => return crate::pin::open(cx, out, scale),
+                    (Delivery::Pin, _) => return crate::pin::open(cx, out, scale, display_id),
                     (Delivery::Paint, Some(p)) => crate::platform::open_in_paint(&p),
                     (Delivery::Share, Some(p)) => spawn_share(&p),
                     _ => Ok(()),
@@ -1445,9 +1571,17 @@ impl Render for Overlay {
         // Popovers open towards the larger free space.
         let popover_up = toolbar_top > screen_h * 0.5;
 
+        let key_ctx = if self.panel != Panel::None {
+            KEY_CONTEXT_PANEL
+        } else if self.editor.text.is_some() {
+            KEY_CONTEXT_TEXT
+        } else {
+            KEY_CONTEXT
+        };
+        let viewport = window.viewport_size();
         div()
             .id("overlay")
-            .key_context(KEY_CONTEXT)
+            .key_context(key_ctx)
             .track_focus(&self.focus)
             .size_full()
             .relative()
@@ -1489,10 +1623,39 @@ impl Render for Overlay {
                     .top(toolbar_top)
                     .flex()
                     .justify_center()
-                    .child(self.toolbar(cx)),
+                    .child(self.toolbar(viewport.width, cx)),
             )
+            .when(matches!(self.panel, Panel::More | Panel::Qr(_)), |el| {
+                let available_h = if popover_up {
+                    toolbar_top - px(16.)
+                } else {
+                    screen_h - toolbar_top - px(64.)
+                };
+                let max_h = available_h.max(px(160.));
+                let max_w = (viewport.width - px(32.)).max(px(260.));
+                let content = match &self.panel {
+                    Panel::Qr(codes) => {
+                        self.qr_panel(codes.clone(), max_w, max_h, cx).into_any_element()
+                    }
+                    _ => self.more_panel(max_w, max_h, cx).into_any_element(),
+                };
+                let holder = div().absolute().left_0().w_full().flex().justify_center();
+                let holder = if popover_up {
+                    holder.bottom(screen_h - toolbar_top + px(8.))
+                } else {
+                    holder.top(toolbar_top + px(48.))
+                };
+                el.child(holder.child(content))
+            })
+            .when(self.panel == Panel::Help, |el| el.child(self.help_panel(viewport, cx)))
             .when_some(self.toast.clone(), |el, msg| {
-                let top = if popover_up { toolbar_top - px(40.) } else { toolbar_top + px(48.) };
+                let top = if self.panel != Panel::None {
+                    px(16.)
+                } else if popover_up {
+                    toolbar_top - px(40.)
+                } else {
+                    toolbar_top + px(48.)
+                };
                 el.child(
                     div()
                         .absolute()
@@ -1504,26 +1667,6 @@ impl Render for Overlay {
                         .child(panel(self.settings.theme(), div()).px_3().py_1().child(msg)),
                 )
             })
-            .when(matches!(self.panel, Panel::More | Panel::Qr(_)), |el| {
-                let available_h = if popover_up {
-                    toolbar_top - px(16.)
-                } else {
-                    screen_h - toolbar_top - px(64.)
-                };
-                let max_h = available_h.max(px(160.));
-                let content = match &self.panel {
-                    Panel::Qr(codes) => self.qr_panel(codes.clone(), max_h, cx).into_any_element(),
-                    _ => self.more_panel(max_h, cx).into_any_element(),
-                };
-                let holder = div().absolute().left_0().w_full().flex().justify_center();
-                let holder = if popover_up {
-                    holder.bottom(screen_h - toolbar_top + px(8.))
-                } else {
-                    holder.top(toolbar_top + px(48.))
-                };
-                el.child(holder.child(content))
-            })
-            .when(self.panel == Panel::Help, |el| el.child(self.help_panel(screen_h, cx)))
     }
 }
 
@@ -1596,7 +1739,7 @@ impl Overlay {
             );
         }
 
-        if e.tool == Tool::Sticker && e.draft.is_none() && !e.keyboard_active {
+        if e.tool == Tool::Sticker && e.draft.is_none() {
             let c = lpt(e.cursor, k);
             let size = px(e.sticker_size() / k);
             out.push(
@@ -1765,7 +1908,7 @@ fn section(t: &Theme, title: &'static str) -> gpui::Div {
 }
 
 impl Overlay {
-    fn toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn toolbar(&self, viewport_w: Pixels, cx: &mut Context<Self>) -> impl IntoElement {
         let t = self.settings.theme();
         let (muted, accent) = (hsla(t.muted, 1.0), hsla(t.accent, 1.0));
         let e = &self.editor;
@@ -1822,10 +1965,13 @@ impl Overlay {
 
         panel(t, div())
             .flex()
+            .flex_wrap()
             .items_center()
             .gap_1()
-            .h(px(40.))
+            .max_w((viewport_w - px(16.)).max(px(320.)))
+            .min_h(px(40.))
             .px_2()
+            .py_1()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(mode_button)
             .child(separator(t))
@@ -1864,11 +2010,17 @@ impl Overlay {
             )
             .child(separator(t))
             .child(
-                icon_button(t, "undo", Icon::Undo, false, "Undo", Some("u"))
+                icon_button(t, "undo", Icon::Undo, false, "Undo", Some("ctrl-z / u"))
+                    .when(!e.can_undo(), |b| b.opacity(0.35))
                     .on_click(cx.listener(|this, _, w, cx| this.run(Command::Undo, 1, w, cx))),
             )
             .child(
-                icon_button(t, "copy", Icon::Copy, false, "Copy", Some("enter")).on_click(
+                icon_button(t, "redo", Icon::Redo, false, "Redo", Some("ctrl-y / ctrl-r"))
+                    .when(!e.can_redo(), |b| b.opacity(0.35))
+                    .on_click(cx.listener(|this, _, w, cx| this.run(Command::Redo, 1, w, cx))),
+            )
+            .child(
+                icon_button(t, "copy", Icon::Copy, false, "Copy", Some("enter / ctrl-c")).on_click(
                     cx.listener(|this, _, w, cx| this.finish(Delivery::Clipboard, w, cx)),
                 ),
             )
@@ -1921,7 +2073,7 @@ impl Overlay {
             })
     }
 
-    fn more_panel(&self, max_h: Pixels, cx: &mut Context<Self>) -> impl IntoElement {
+    fn more_panel(&self, max_w: Pixels, max_h: Pixels, cx: &mut Context<Self>) -> impl IntoElement {
         let t = self.settings.theme();
         let e = &self.editor;
 
@@ -1954,8 +2106,9 @@ impl Overlay {
                 menu_item(t, id, i, label, key, false)
                     .on_click(cx.listener(move |this, _, w, cx| this.finish(d, w, cx)))
             };
-        // Three columns.
-        let grid = || div().flex().flex_wrap().gap_1().w(px(MENU_ITEM_W * 3.0 + 8.0));
+        // Up to three columns, reflowing cleanly on narrow or portrait monitors.
+        let grid_w = px((max_w.as_f32() - 24.0).clamp(MENU_ITEM_W, MENU_ITEM_W * 3.0 + 8.0));
+        let grid = || div().flex().flex_wrap().gap_1().w(grid_w);
 
         let stickers = STICKERS.iter().enumerate().map(|(i, s)| {
             button(t, format!("sticker-{i}"), e.sticker == i && e.tool == Tool::Sticker)
@@ -2122,10 +2275,12 @@ impl Overlay {
     fn qr_panel(
         &self,
         codes: Vec<String>,
+        max_w: Pixels,
         max_h: Pixels,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let t = self.settings.theme();
+        let text_w = px((max_w.as_f32() - 180.0).clamp(160.0, 380.0));
         let rows = codes.into_iter().enumerate().map(|(i, code)| {
             let openable = analyze::is_openable(&code);
             let shown: String = if code.chars().count() > 80 {
@@ -2139,7 +2294,7 @@ impl Overlay {
                 .items_center()
                 .gap_2()
                 .child(icon(Icon::Qr, hsla(t.text, 1.0)))
-                .child(div().w(px(380.)).overflow_hidden().whitespace_nowrap().child(shown))
+                .child(div().w(text_w).overflow_hidden().whitespace_nowrap().child(shown))
                 .child(
                     button(t, format!("qr-copy-{i}"), false)
                         .child(icon(Icon::Copy, hsla(t.text, 1.0)))
@@ -2159,7 +2314,7 @@ impl Overlay {
                             .child(icon(Icon::Link, hsla(t.text, 1.0)))
                             .child("Open")
                             .on_click(cx.listener(move |this, _, w, cx| {
-                                match crate::platform::open_url(&code) {
+                                match crate::platform::open_url(code.trim()) {
                                     Ok(()) => this.close(w, cx),
                                     Err(e) => this.toast(format!("{e:#}"), cx),
                                 }
@@ -2189,9 +2344,10 @@ impl Overlay {
             .children(rows)
     }
 
-    fn help_panel(&self, screen_h: Pixels, cx: &mut Context<Self>) -> impl IntoElement {
+    fn help_panel(&self, viewport: gpui::Size<Pixels>, cx: &mut Context<Self>) -> impl IntoElement {
         let t = self.settings.theme();
         let text = hsla(t.text, 1.0);
+        let content_w = px((viewport.width.as_f32() - 64.0).clamp(320.0, 560.0));
         // An outlined chip: icon + current value; click cycles.
         let chip = |id: &'static str, i: Icon, value: SharedString, tip, key| {
             button(t, id, false)
@@ -2218,7 +2374,7 @@ impl Overlay {
             .flex()
             .flex_wrap()
             .gap_2()
-            .w(px(560.))
+            .w(content_w)
             .child(
                 chip(
                     "theme",
@@ -2311,9 +2467,9 @@ impl Overlay {
                     ))
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_default_shortcut(cx))),
             );
-        let max_h = (screen_h - px(64.)).max(px(220.));
+        let max_h = (viewport.height - px(64.)).max(px(220.));
         div().absolute().inset_0().flex().items_center().justify_center().child(
-            help_rows(t).max_h(max_h).overflow_y_scroll().child(settings).when_some(
+            help_rows(t, content_w, cx).max_h(max_h).overflow_y_scroll().child(settings).when_some(
                 self.shortcut_error.clone(),
                 |el, err| {
                     el.child(div().pt_1().text_xs().text_color(hsla(t.danger, 1.0)).child(err))
@@ -2323,23 +2479,30 @@ impl Overlay {
     }
 }
 
-fn help_rows(t: &'static Theme) -> gpui::Stateful<gpui::Div> {
+fn help_rows(
+    t: &'static Theme,
+    content_w: Pixels,
+    cx: &mut Context<Overlay>,
+) -> gpui::Stateful<gpui::Div> {
     const ROWS: &[(&str, &str)] = &[
-        ("m", "mode: region → freeform → window → full screen"),
-        ("hjkl · ←↓↑→", "move 1px  (shift ×10) · w b { } 50px · 0 $ gg G edges"),
+        ("m · ctrl-a", "mode: region → freeform → window → full screen · select all"),
+        ("hjkl · ←↓↑→", "move 1px (shift ×10) · w b { } 50px · 0 $ gg G edges"),
         ("ctrl-d / u · 25l", "½ screen · counts"),
-        ("v · space", "start / end shape · pick window · place text/sticker"),
-        ("o", "swap corner"),
+        ("v · space · shift+drag", "start / end shape · pick window · constrain square / 15°"),
+        ("shift+enter · esc", "new line in text · cancel text / panel / close"),
+        ("o · Z · t / T", "swap corner · magnifier loupe · cycle theme / font"),
         ("tab · [ ] · F · S · f", "colour · size · fill · shadow · spotlight"),
-        ("u · ctrl-r · dd", "undo · redo · delete last"),
+        ("ctrl-z / u · ctrl-y / ctrl-r", "undo · redo"),
+        ("del / backspace / dd", "delete last shape"),
         ("Y · D · Q · B", "copy text · redact / unredact emails & phones · QR · trim borders"),
         ("ctrl-shift-d", "auto-redact every snip on / off"),
         ("W · 5W · R", "capture again in 3 / 5 s · record video"),
-        ("y · enter / ctrl-s", "copy / save PNG"),
+        ("enter / ctrl-c / y · ctrl-s", "copy · save PNG"),
         ("ctrl-p · ctrl-e · ctrl-shift-s", "pin · Paint · share"),
-        ("M · ? · q · esc", "more · help · close"),
+        ("M · ? / F1 · q · esc", "more · help · close"),
     ];
     let (accent, muted) = (hsla(t.accent, 1.0), hsla(t.muted, 1.0));
+    let key_w = px((content_w.as_f32() * 0.38).clamp(130.0, 210.0));
     let tools = Tool::ALL.into_iter().map(move |tool| {
         div()
             .id(gpui::ElementId::Name(format!("help-{}", tool.key()).into()))
@@ -2357,12 +2520,29 @@ fn help_rows(t: &'static Theme) -> gpui::Stateful<gpui::Div> {
         .flex_col()
         .gap_1()
         .p_4()
-        .child(div().flex().flex_wrap().w(px(560.)).gap_3().pb_2().children(tools))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .w(content_w)
+                .pb_1()
+                .child(section(t, "KEYS & SETTINGS"))
+                .child(
+                    icon_button(t, "help-close", Icon::Close, false, "Close", Some("esc"))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.panel = Panel::None;
+                            cx.notify();
+                        })),
+                ),
+        )
+        .child(div().flex().flex_wrap().w(content_w).gap_3().pb_2().children(tools))
         .children(ROWS.iter().map(|(keys, what)| {
             div()
                 .flex()
+                .w(content_w)
                 .gap_4()
-                .child(div().w(px(190.)).text_color(accent).child(*keys))
-                .child(div().text_color(muted).child(*what))
+                .child(div().flex_none().w(key_w).text_color(accent).child(*keys))
+                .child(div().flex_1().min_w_0().text_color(muted).child(*what))
         }))
 }

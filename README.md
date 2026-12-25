@@ -115,4 +115,4 @@ Measured on release builds at 1920×1080:
 
 ## License
 
-Dual-licensed under either the [Apache License, Version 2.0](LICENSE-APACHE) or the [MIT License](LICENSE-MIT), at your option.
+Licensed under the [MIT License](LICENSE).
