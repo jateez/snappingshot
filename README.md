@@ -1,81 +1,73 @@
 # Snappingshot
 
-A minimalist, fast screen snipping tool for Windows, built with Rust and [GPUI](https://gpui.rs).
+Snappingshot is a fast, lightweight screen snipping and annotation tool for Windows built with Rust and [GPUI](https://gpui.rs). It launches in roughly a quarter of a second, grabs your screen before opening an overlay, lets you annotate or redact cleanly, and exits completely when done so nothing lingers in memory.
 
-- **Capture:** region, freeform, window or full screen, optionally after a delay. Or record the area to MP4.
-- **Highlight:** boxes, circles, arrows, lines, pen, highlighter, text and emoji stickers, with fill, shadow and colours. With **Spotlight** on (the default), everything outside your boxes and circles is dimmed.
-- **Redact:** black or white bars, blur, and one-key redaction of emails and phone numbers (found by Windows' built-in text recognition). Redaction is always removable, and can run automatically on every snip.
-- **Read the screen:** copy text, read QR codes, pick colours with a magnifier, trim plain borders.
-- **Send:** copy (always), save PNG (or auto-save to a folder you choose), pin on top, edit in Paint, share.
-- **Mouse or keyboard:** the mouse and toolbar do everything. Keyboard shortcuts are optional and use vim motions (`hjkl`, counts, `gg`/`G`, `0`/`$`, `v`/`o`, `u`/`ctrl-r`, `dd`, `y`).
-- **Win+Shift+S:** one click (or `snappingshot install`) makes it replace the Windows Snipping Tool.
+Every tool works with the mouse and toolbar, and there's an optional Vim-style keyboard layer if you prefer moving selections and drawing without touching the mouse.
 
-The toolbar keeps only the everyday tools. Everything else is in **⋯ More** (`M`), where each item also shows its key. Every toolbar button has a tooltip with its name and key, and `?` lists all keys.
+## Install
 
-## Use
+Download the latest release from [GitHub Releases](https://github.com/jateez/snappingshot/releases):
 
-| | Mouse | Keyboard |
+- **Installer (recommended for x64 Windows):** run `Snappingshot-x64-setup.exe`. It installs per-user to `%LOCALAPPDATA%\Programs\Snappingshot` (no admin prompt), adds a Start Menu shortcut for Windows Search, registers in Installed Apps, and optionally sets up `Win+Shift+S` at sign-in.
+- **Portable (x64 & ARM64):** download `Snappingshot-x64.exe` or `Snappingshot-arm64.exe` (or the `.zip`). You can run it directly, or turn on the **Win + Shift + S** chip in the `?` panel (or run `Snappingshot.exe install`) to install it per-user and replace the default Windows Snipping Tool. `Snappingshot.exe uninstall` cleanly restores Windows Snipping Tool.
+
+## Highlights
+
+- **Flexible capture:** region, freeform lasso, single window, or full screen—immediately or after a 3/5/10-second delay. You can also record a selected region straight to H.264 MP4 video (the recording controls hide themselves from the capture).
+- **Clean annotations & Spotlight:** draw rectangles, ellipses, arrows, lines (with live pixel length & angle readout), pen strokes, highlighter, text, and emoji stickers with configurable fill, stroke width, color, and drop shadow. **Spotlight** mode dims everything outside your boxes and circles to draw attention right where you want it.
+- **Smart, reversible redaction:** black/white bars, pixel blur, and one-key automatic redaction of emails and phone numbers using Windows' built-in OCR. Auto-redactions are added as normal removable bars (press `D` or undo anytime) and can run automatically on every snip.
+- **Screen utilities built in:** copy text from any region via OCR, decode QR codes (copy or open links directly), inspect pixel colors with a live hex magnifier loupe, and auto-trim plain solid borders.
+- **Fast delivery:** copy to clipboard, save PNG (or auto-save every copy to a custom folder), pin a snip on top of other windows, send to Paint, or open the Windows Share sheet.
+- **Crisp UI that stays out of the way:** defaults to **Geist Dark** (with **Geist Light**, Gruvbox Dark/Light/Material, Everforest Dark/Light, Catppuccin Mocha, Tokyo Night, and Slate built in). Toolbar and popups clamp cleanly inside the screen and scroll automatically on smaller monitors.
+
+## Shortcuts & Controls
+
+The main toolbar keeps everyday tools front and center; **⋯ More** (`M`) holds the rest alongside their shortcut keys, and `?` (`F1`) shows the full cheat sheet and settings.
+
+| Action | Mouse / Toolbar | Keyboard |
 |---|---|---|
-| Capture mode: region / freeform / window / full screen | first toolbar button, or More | `m` cycles; remembered for next time |
-| Select region | drag | `s`, then `v` … move … `v` |
-| Freeform | draw the outline (freeform mode) | — |
-| Select window (window mode) | hover + click | move the cursor over it, `v` / `space` |
-| Full screen | full-screen mode | `ctrl-a`, or just press `enter` |
-| Capture again after a delay | More → Again in 3 / 5 / 10 s | `W`, `5W`, `10W` |
-| Start in a mode / delay | — | `snappingshot --region` / `--freeform` / `--window` / `--screen`, `--delay 5` |
-| Box / circle | toolbar | `r` / `c` (Shift = square / circle) |
-| Arrow / line | toolbar / More | `a` / `A` (Shift snaps to 15°; shows length and angle) |
-| Pen / highlighter | toolbar / More | `p` / `P` |
-| Text | toolbar, click, type, `esc` or click away | `i`, `space`, type (`shift-enter` = new line) |
-| Sticker | More (pick an emoji) | `n` (press again for the next emoji), `space` places |
-| Black / white bar, blur | toolbar / More | `x` / `X` / `z` |
-| Eraser | More, click or drag over shapes | `E` |
-| Colour picker + magnifier | More, click to copy `#RRGGBB` and draw in it | `C`; `Z` toggles the magnifier |
-| Colour / fill / shadow | swatches / More | `tab` / `F` / `S` |
-| Spotlight dim on/off | toolbar | `f` |
-| Width / size | `−` `+` | `[` `]` |
-| Resize the selection | drag its handles | — |
-| Move cursor | — | `hjkl` / arrows (Shift = ×10), `w b { }` (50px), `0 $ gg G`, `ctrl-d/u`, counts like `25l` |
-| Undo / redo | toolbar | `u` / `ctrl-r` (or `ctrl-z` / `ctrl-y`), `dd` deletes the last shape |
-| Copy text (OCR) | More | `Y` |
-| Redact emails & phone numbers | More | `D`; press `D` again to show them |
-| Auto-redact every snip on / off | `?` panel or More | `ctrl-shift-d` |
-| Read QR code (copy / open link) | More | `Q` |
-| Trim plain borders | More | `B` |
-| Record video | More → Record video, then Stop | `R`, then `esc` |
-| Copy and close | Copy | `enter`, `y`, `ctrl-c` |
-| Save PNG and copy | Save | `ctrl-s` |
-| Pin on top / Paint / share | More | `ctrl-p` / `ctrl-e` / `ctrl-shift-s` |
-| Cancel | ✕ | `esc`, `q` |
-| Help and settings | `?` | `?`, `F1` |
-| Theme / font | `?` panel | `t` / `T` |
+| Switch capture mode (region / freeform / window / full screen) | First toolbar button or More | `m` (remembered between snips) |
+| Select region / window / full screen | Drag / hover + click / mode | `s`, `v` … move … `v` · `ctrl-a` (full screen) |
+| Delayed capture | More → Again in 3 / 5 / 10 s | `W`, `5W`, `10W` |
+| CLI capture flags | — | `snappingshot --region \| --freeform \| --window \| --screen --delay 5` |
+| Box / circle / arrow / line | Toolbar / More | `r` / `c` / `a` / `A` (`Shift` locks square, circle, or 15° angles) |
+| Pen / highlighter / text / sticker | Toolbar / More | `p` / `P` / `i` (`shift-enter` newline) / `n` + `space` |
+| Black bar / white bar / blur / eraser | Toolbar / More | `x` / `X` / `z` / `E` |
+| Color picker & magnifier loupe | More | `C` (copies `#RRGGBB` & sets color) · `Z` toggles magnifier |
+| Color / fill / shadow / Spotlight | Swatches / More / Toolbar | `tab` / `F` / `S` / `f` |
+| Stroke / size | `−` / `+` | `[` / `]` |
+| Move cursor (Vim layer) | — | `hjkl` / arrows (`Shift` ×10), `w b { }` (50 px), `0 $ gg G`, `ctrl-d/u`, counts like `25l` |
+| Undo / redo / delete last shape | Toolbar | `u` / `ctrl-r` (`ctrl-z` / `ctrl-y`), `dd` |
+| Copy text (OCR) / Redact / Auto-redact | More / `?` | `Y` / `D` / `ctrl-shift-d` |
+| Read QR code / Trim borders / Record MP4 | More | `Q` / `B` / `R` (`esc` stops recording) |
+| Copy & close / Save PNG | Copy / Save | `enter`, `y`, `ctrl-c` / `ctrl-s` |
+| Pin on top / Open in Paint / Share | More | `ctrl-p` / `ctrl-e` / `ctrl-shift-s` |
+| Help & settings / Cycle theme & font | `?` (right-click chips to cycle backward) | `?`, `F1` · `t` / `T` |
+| Cancel | `×` | `esc`, `q` |
 
-**Pinned snips:** drag to move. Double-click, right-click or `esc` closes; `ctrl-c` copies again.
-
-**Recordings:** H.264 MP4 of the selected area, video only, saved to `Videos\Screen Recordings`; the folder opens when you stop. The control bar is hidden from the capture, so it never appears in the video.
+- **Pinned snips:** drag to reposition; `ctrl-c` copies again; double-click, right-click, or `esc` closes.
+- **Screen recordings:** saved as video-only H.264 MP4 files in `Videos\Screen Recordings`, and the folder opens automatically when you stop.
 
 ## Settings
 
-The `?` panel has theme, font, **Auto-save** (also save a PNG on every copy), the save folder (click to choose), **Auto-redact** and the Win+Shift+S switch. They're saved to `%APPDATA%\Snappingshot\config`:
+Click `?` to adjust theme, font (right-click either chip to step backward), **Auto-save**, save directory, **Auto-redact**, and **Win + Shift + S**. Settings are saved atomically to `%APPDATA%\Snappingshot\config`:
 
 ```text
-theme = everforest-dark
-font = Lilex Nerd Font Mono
+theme = geist-dark
+font = IBM Plex Sans
 mode = region
 auto_save = false
 auto_redact = false
 save_dir = D:\Shots
 ```
 
-Themes and fonts affect the UI only, never the exported image. Built-in themes: **Gruvbox Dark** (default), Gruvbox Light, Gruvbox Material, Everforest Dark, Everforest Light, Catppuccin Mocha, Tokyo Night and Slate. The font cycle is IBM Plex Sans (Zed's UI font, the default), Lilex Nerd Font Mono, Inter, Cascadia Code and the system UI font; `font` can be any installed family.
+Themes and fonts only style Snappingshot's own UI—they never alter your captured image.
 
-**Auto-redact** runs once each time you pick an area. Picking a different area redoes it; undoing or pressing `D` removes the bars and they stay removed.
+## Building from Source
 
-## Build (Windows)
+Snappingshot uses Win32, Direct3D, DirectWrite, and WinRT OCR, so it must be compiled with the **Windows MSVC** toolchain (even if the source lives in WSL).
 
-The source can live in WSL, but build with the **Windows** toolchain. A Linux build under WSLg can't see the Windows desktop, and plain `cargo run` inside WSL fails anyway (`libpipewire-0.3 was not found`).
-
-From a **WSL shell**, use the wrapper. It runs Windows `cargo.exe` and keeps build output on the local Windows disk:
+From **WSL**:
 
 ```bash
 ./win.sh run --release
@@ -86,110 +78,41 @@ From **PowerShell**:
 
 ```powershell
 $env:CARGO_TARGET_DIR = "$env:LOCALAPPDATA\cargo-targets\snappingshot"
-cargo run                       # debug
-cargo build --release           # target\release\snappingshot.exe
+cargo fmt --all --check
+cargo clippy --all-targets --locked -- -D warnings
+cargo test --release --locked
+cargo build --release --locked
 ```
 
-## CI and releases
+After editing `assets/icon.svg` or `assets/icon-small.svg`, regenerate `assets/app.ico` with `cargo run --example gen_icon`.
 
-GitHub Actions (`.github/workflows/`):
+## Branching & CI/CD
 
-- **CI** runs on every push to `main` and every pull request: `cargo fmt --check` (Linux), then clippy with warnings as errors, the tests and an x64 release build (Windows), plus an ARM64 compile check. The x64 exe is attached to the run as an artifact for 14 days.
-- **Release** runs when a version tag is pushed. It checks the tag matches `version` in `Cargo.toml`, tests, builds for **x64** and **ARM64**, and publishes a GitHub Release with notes generated from the commits:
+- **`feature/*`**: development branches. Pull requests into `release` run `CI` (`cargo fmt --check`, `clippy -D warnings`, release tests, x64 build, and ARM64 cross-check).
+- **`release` / `release/**`**: builds x64 + ARM64 binaries and the `Snappingshot-x64-setup.exe` Inno Setup installer and publishes/updates a `v<version>-rc` GitHub pre-release with `SHA256SUMS.txt`.
+- **`main` + `v*.*.*` tag**: verifies the tag matches `Cargo.toml` and publishes the final GitHub Release.
 
-  | File | What |
-  |---|---|
-  | `Snappingshot-x64.exe` | most Windows PCs (Intel / AMD) |
-  | `Snappingshot-arm64.exe` | Windows on ARM (Snapdragon laptops, Surface Pro X / 11) |
-  | `Snappingshot-<arch>.zip` | the same exe with the README and licences |
-  | `SHA256SUMS.txt` | checksums of all of the above |
+## Architecture & Performance
 
-  The exe is self-contained: download it, run it, and use the `?` panel (or `Snappingshot.exe install`) to install. Running the Release workflow by hand from the Actions tab builds everything without publishing, as a dry run.
+Measured on release builds at 1920×1080:
 
-  To release:
+- **~200–270 ms launch to first frame** (screen capture runs in parallel with GPUI startup).
+- **One short-lived process per capture:** no background memory accumulation. The `daemon` hotkey listener uses ~2 MB RAM and 0% CPU while idle. Set `SNAPPINGSHOT_TRACE=1` to log startup and render timings.
+- **Zero-copy capture & single-pass sprites:** the screenshot converts to BGRA in place; each committed shape is rasterized once into a straight-alpha sprite shared between GPU preview and final PNG export; OCR, QR, blur, clipboard, and PNG encoding all run off the main thread.
 
-  ```bash
-  # after bumping version in Cargo.toml to 0.2.0 and committing
-  git tag v0.2.0
-  git push origin main v0.2.0
-  ```
-
-- **Dependabot** opens one grouped PR a week for Cargo and Actions updates; CI checks it like any other PR.
-
-## Install
-
-Use the **Win + Shift + S** chip in the `?` panel, or:
-
-```bash
-./win.sh run --release -- install      # from WSL
-```
-
-Install is per-user and needs no admin rights. It:
-
-- copies the exe to `%LOCALAPPDATA%\Programs\Snappingshot\Snappingshot.exe`, so it no longer depends on the build folder,
-- adds **Snappingshot** to the Start Menu (it shows up in Windows search),
-- starts the background listener at login, so Win+Shift+S opens Snappingshot instead of Snipping Tool.
-
-Running `install` again upgrades in place: it stops the old listener, copies the new exe and starts it. `uninstall` reverses everything.
-
-## App icon
-
-`assets/icon.svg` (detailed, used for 32px and up) and `assets/icon-small.svg` (simplified, for 16–24px) mix Gruvbox and Everforest: yellow crop corners, a green spotlight ring and a beige redaction bar. Regenerate `assets/app.ico` after editing either file:
-
-```powershell
-cargo run --example gen_icon
-```
-
-`build.rs` embeds the `.ico` into the executable.
-
-## Performance
-
-Measured on the release build at 1920×1080:
-
-| | |
+| Path | Role |
 |---|---|
-| Launch to first frame | ~200–270 ms (capture runs in parallel with GPUI start-up) |
-| Overlay memory | ~58–70 MB private (the 8 MB screenshot, sprites, GPU/DirectWrite baseline); freed on exit |
-| Idle rendering | none: 3 frames at start-up, then redraws only on input |
-| Daemon | ~2 MB private, 0 CPU while waiting |
-
-Set `SNAPPINGSHOT_TRACE=1` to print a timeline (capture, GPUI start-up, window creation, each render) to stderr.
-
-## Design
-
-- **One process per capture.** The screen is captured *before* any window exists, edited in a borderless topmost overlay, delivered, and then the process exits. No state survives between captures, so nothing can leak over time. The `daemon` only waits for a key press: no UI, no images, constant memory. GPUI runs in explicit-quit mode, because work continues after the overlay closes (export, pin, recording).
-- **One full-size image buffer.** The capture is converted to BGRA in place and moved into `gpui::RenderImage`. Export, OCR, QR and blur read from that same buffer.
-- **Sprites, rendered once.** Each committed shape is rasterized a single time (tiny-skia for vectors, DirectWrite for text and colour emoji) into a small straight-alpha sprite (`render.rs`). The GPU preview draws the sprites as images and the export blends the same pixels, so what you see is exactly what you get, and redraws cost the same however many shapes there are. Sprite textures are released as soon as a shape is undone or erased (redo keeps its pixels), and all of them when the overlay closes.
-- **Image-space model.** All shapes are stored in physical-pixel coordinates (`model.rs`). The view divides by the scale factor only when painting, so exports are exact at any DPI.
-- **Removable redaction.** Automatic redaction adds ordinary bar shapes tagged as automatic, in one undo step, so they can be erased, undone or removed together with `D`.
-- **Off the main thread.** OCR, QR decoding, compositing, the clipboard write and PNG encoding run on GPUI's background executor. Recording streams cropped frames straight into the encoder, so memory stays flat however long it runs.
-- **Testable core.** `geometry`, `mask`, `model`, `vim`, `analyze`, `render` and `export` don't depend on GPUI and are unit-tested.
-
-| Module | Role |
-|---|---|
-| `main.rs` | CLI and process model |
-| `capture.rs` | xcap capture of the monitor under the cursor, plus its window list |
-| `overlay.rs` | GPUI view: painting, mouse, toolbar, More / help panels, actions and keybindings |
-| `vim.rs` | count + operator state machine for the optional vim layer |
-| `model.rs` | editor state, tools, shapes, history |
-| `render.rs` | shape → sprite rasterizer (vectors, text, emoji, blur, shadow) |
-| `mask.rs` | spotlight geometry |
-| `export.rs` | CPU compositor, clipboard, PNG |
-| `analyze.rs` | email/phone detection, border trimming, QR decoding |
-| `pin.rs` | the pin-on-top window |
-| `record.rs` | screen recording and its control bar |
-| `platform/` | Win32/WinRT: DPI, focus, window list, OCR, DirectWrite, folder picker, share, Paint, hotkey daemon, install |
-| `icons.rs` | embedded SVG icons (static asset source) and the tooltip view |
-| `theme.rs` | UI themes, fonts and the settings file |
-| `trace.rs` | opt-in timing trace |
+| `src/main.rs` | CLI entry point and process lifecycle (`capture`, `daemon`, `install`, `uninstall`, `share`) |
+| `src/capture.rs` | Monitor capture (`xcap`) and visible window enumeration |
+| `src/overlay.rs` | GPUI overlay view, mouse/keyboard handling, toolbar, More/QR/Help panels |
+| `src/model.rs`, `src/vim.rs` | Editor state, tools, undo/redo, and optional Vim count/operator layer |
+| `src/render.rs`, `src/mask.rs`, `src/export.rs` | Vector/text/emoji/blur sprite rasterizer, spotlight masks, and compositor |
+| `src/analyze.rs` | Email/phone detection, plain-border trimming, QR decoding |
+| `src/pin.rs`, `src/record.rs` | Pin-on-top window and H.264 MP4 screen recorder |
+| `src/platform/` | Win32/WinRT integration (DPI, OCR, DirectWrite, Share, Paint, hotkey daemon, install) |
+| `src/theme.rs`, `src/icons.rs`, `src/trace.rs` | Themes, settings, embedded SVG icons, and timing trace |
+| `installer/snappingshot.iss` | Per-user Inno Setup 6 Windows installer script |
 
 ## License
 
-Licensed under either of
-
-- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE) or <http://www.apache.org/licenses/LICENSE-2.0>)
-- MIT license ([LICENSE-MIT](LICENSE-MIT) or <http://opensource.org/licenses/MIT>)
-
-at your option.
-
-Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in the work by you, as defined in the Apache-2.0 license, shall be dual licensed as above, without any additional terms or conditions.
+Dual-licensed under either the [Apache License, Version 2.0](LICENSE-APACHE) or the [MIT License](LICENSE-MIT), at your option.
