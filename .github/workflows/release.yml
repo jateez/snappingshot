@@ -10,6 +10,14 @@ on:
   push:
     branches: [release, "release/**"]
     tags: ["v*.*.*"]
+    paths:
+      - Cargo.toml
+      - Cargo.lock
+      - build.rs
+      - "src/**"
+      - "assets/**"
+      - "installer/**"
+      - .github/workflows/release.yml
   workflow_dispatch:
 
 permissions:

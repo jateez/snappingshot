@@ -5,8 +5,28 @@ name: CI
 on:
   push:
     branches: [main, release, "release/**"]
+    paths:
+      - Cargo.toml
+      - Cargo.lock
+      - rustfmt.toml
+      - build.rs
+      - "src/**"
+      - "assets/**"
+      - "examples/**"
+      - "installer/**"
+      - .github/workflows/ci.yml
   pull_request:
     branches: [main, release, "release/**"]
+    paths:
+      - Cargo.toml
+      - Cargo.lock
+      - rustfmt.toml
+      - build.rs
+      - "src/**"
+      - "assets/**"
+      - "examples/**"
+      - "installer/**"
+      - .github/workflows/ci.yml
   workflow_dispatch:
 
 # A newer push to the same branch or PR cancels the older run.
