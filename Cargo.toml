@@ -20,7 +20,7 @@ raw-window-handle = "0.6"
 rqrr = "0.11"
 # Shape rasterization; already in the tree through resvg/xcap.
 tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }
-xcap = "0.10.1"
+xcap = "0.11.0"
 
 [target.'cfg(windows)'.dependencies]
 # Screen recording (Windows Graphics Capture + Media Foundation); already pulled in by xcap.
